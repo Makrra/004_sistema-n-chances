@@ -11,23 +11,67 @@ const LOTERIAS = [
   { slug: 'duplasena', nome: 'Dupla-Sena', valorMinimo: 10_000_000 },
 ];
 
-const API_BASE = 'https://servicebus2.caixa.gov.br/portaldeloterias/api';
+const API_CAIXA = 'https://servicebus2.caixa.gov.br/portaldeloterias/api';
+// Espelho comunitário dos resultados. A Caixa devolve 403 para IPs da
+// Cloudflare, então ele só é usado quando a consulta direta falha.
+const API_RESERVA = 'https://loteriascaixa-api.herokuapp.com/api';
+
+const CABECALHOS_CAIXA = {
+  Accept: 'application/json',
+  'Accept-Language': 'pt-BR,pt;q=0.9',
+  Referer: 'https://loterias.caixa.gov.br/',
+  'User-Agent':
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36',
+};
 
 const moeda = (valor) =>
   Number(valor || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
-async function consultarLoteria(loteria) {
-  const resposta = await fetch(`${API_BASE}/${loteria.slug}`, {
-    headers: { Accept: 'application/json' },
-  });
-  if (!resposta.ok) throw new Error(`HTTP ${resposta.status} ao consultar ${loteria.nome}`);
+function proximoSorteioJaPassou(dataBr) {
+  const [dia, mes, ano] = String(dataBr || '').split('/').map(Number);
+  if (!dia || !mes || !ano) return true;
+  const hoje = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+  const alvo = `${ano}-${String(mes).padStart(2, '0')}-${String(dia).padStart(2, '0')}`;
+  return alvo < hoje;
+}
+
+async function consultarCaixa(loteria) {
+  const resposta = await fetch(`${API_CAIXA}/${loteria.slug}`, { headers: CABECALHOS_CAIXA });
+  if (!resposta.ok) throw new Error(`HTTP ${resposta.status} na Caixa`);
   const dados = await resposta.json();
   return {
-    ...loteria,
     concurso: dados.numero,
     valorEstimadoProximo: Number(dados.valorEstimadoProximoConcurso || 0),
     dataProximoConcurso: dados.dataProximoConcurso || '-',
   };
+}
+
+async function consultarReserva(loteria) {
+  const resposta = await fetch(`${API_RESERVA}/${loteria.slug}/latest`, {
+    headers: { Accept: 'application/json' },
+  });
+  if (!resposta.ok) throw new Error(`HTTP ${resposta.status} na fonte reserva`);
+  const dados = await resposta.json();
+  if (proximoSorteioJaPassou(dados.dataProximoConcurso)) {
+    throw new Error('fonte reserva desatualizada');
+  }
+  return {
+    concurso: dados.concurso,
+    valorEstimadoProximo: Number(dados.valorEstimadoProximoConcurso || 0),
+    dataProximoConcurso: dados.dataProximoConcurso,
+  };
+}
+
+async function consultarLoteria(loteria) {
+  try {
+    return { ...loteria, ...(await consultarCaixa(loteria)), fonte: 'caixa' };
+  } catch (erroCaixa) {
+    try {
+      return { ...loteria, ...(await consultarReserva(loteria)), fonte: 'reserva' };
+    } catch (erroReserva) {
+      throw new Error(`${erroCaixa.message}; ${erroReserva.message}`);
+    }
+  }
 }
 
 async function coletar() {
@@ -155,9 +199,10 @@ export async function enviarResumoAcumulados(env) {
     envio[canais[i].nome] = r.status === 'fulfilled' ? 'ok' : r.reason.message;
   });
 
-  console.log(`Resumo "${assunto}":`, JSON.stringify(envio));
+  const fontes = Object.fromEntries(itens.map((i) => [i.slug, i.fonte]));
+  console.log(`Resumo "${assunto}":`, JSON.stringify({ envio, fontes }));
   if (resultados.every((r) => r.status === 'rejected')) {
     throw new Error(`Nenhum canal enviou: ${JSON.stringify(envio)}`);
   }
-  return { assunto, consultadas: itens.length, falhas, envio };
+  return { assunto, consultadas: itens.length, falhas, envio, fontes };
 }
