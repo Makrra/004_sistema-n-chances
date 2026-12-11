@@ -175,6 +175,9 @@ export async function aplicarConjuntos(env, request, bolaoId) {
   }
   // Limite técnico, não regra de produto: lerConjuntos monta um IN (...) com um
   // parâmetro por id, e o D1 aceita só cerca de 100 parâmetros por consulta.
+  if (!ids.every(id => typeof id === 'string' && id)) {
+    throw new ApiError(400, 'Identificador de conjunto inválido.');
+  }
   if (ids.length > MAX_CONJUNTOS_POR_APLICACAO) {
     throw new ApiError(400, `Escolha no máximo ${MAX_CONJUNTOS_POR_APLICACAO} conjuntos por vez.`);
   }

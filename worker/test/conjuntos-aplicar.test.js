@@ -4,7 +4,7 @@ import { aplicarConjuntos, getEstrategia, getJogos, putEstrategia } from '../src
 import * as conjuntos from '../src/routes/conjuntos.js';
 import { criarBolao } from './fixtures.js';
 import { ApiError } from '../src/lib/errors.js';
-import { serializePublicoResumo } from '../src/lib/serializers.js';
+import { detailPublico } from '../src/routes/public.js';
 
 function req(body, { method = 'POST', url = 'http://t/' } = {}) {
   return new Request(url, {
@@ -95,6 +95,9 @@ describe('POST /api/boloes/:id/jogos/conjuntos', () => {
     expect(corpo.duplicados).toHaveLength(1);
     expect(corpo.duplicados[0].conjuntos).toEqual(['Primeiro', 'Segundo']);
     expect(await jogosDoBolao(bolaoId)).toEqual([]);
+    const estrategia = await env.DB.prepare(`SELECT * FROM bolao_estrategias WHERE bolao_id=?`)
+      .bind(bolaoId).first();
+    expect(estrategia).toBeNull();
   });
 
   it("grava sem os repetidos quando mandam 'remover'", async () => {
@@ -146,6 +149,17 @@ describe('POST /api/boloes/:id/jogos/conjuntos', () => {
     }
   });
 
+  it('recusa conjunto_ids com item que não é texto', async () => {
+    const bolaoId = await criarBolao({ loteria: 'quina' });
+    try {
+      await aplicarConjuntos(env, req({ conjunto_ids: [123] }), bolaoId);
+      throw new Error('deveria ter recusado');
+    } catch (err) {
+      expect(err).toBeInstanceOf(ApiError);
+      expect(err.status).toBe(400);
+    }
+  });
+
   it('recusa id de conjunto inexistente', async () => {
     const bolaoId = await criarBolao({ loteria: 'quina' });
     try {
@@ -171,18 +185,21 @@ describe('POST /api/boloes/:id/jogos/conjuntos', () => {
 // Fronteira de privacidade: a biblioteca de conjuntos é do organizador.
 // Depois de aplicar um conjunto, a página pública do bolão mostra os jogos
 // (que são cópia) e nada mais — nem o nome do conjunto, nem o id dele.
+// O teste usa o detalhe público de verdade (bolão + estratégia + jogos): checar
+// só o serializador de resumo não bastaria, porque ele lê uma lista fixa de
+// colunas de `boloes` e daria o mesmo resultado com ou sem vazamento.
 describe('aplicar conjuntos não vaza nada para a página pública', () => {
-  it('não expõe nome nem id de conjunto na serialização pública', async () => {
+  it('não expõe nome nem id de conjunto no detalhe público', async () => {
     const bolaoId = await criarBolao({ loteria: 'quina' });
-    const id = await criarConjunto({
-      nome: 'Nome secreto do conjunto', jogos: [A], tipo: 'FECHAMENTO',
-    });
+    await env.DB.prepare(`UPDATE boloes SET codigo=? WHERE id=?`).bind('ABC123', bolaoId).run();
+    const nome = 'Nome-secreto-zq81x-do-conjunto';
+    const id = await criarConjunto({ nome, jogos: [A], tipo: 'FECHAMENTO', descricao: 'Fechamento público' });
     await aplicarConjuntos(env, req({ conjunto_ids: [id] }), bolaoId);
 
-    const bolao = await env.DB.prepare(`SELECT * FROM boloes WHERE id=?`).bind(bolaoId).first();
-    const publico = JSON.stringify(serializePublicoResumo(bolao));
-    expect(publico).not.toContain('Nome secreto do conjunto');
-    expect(publico).not.toContain(id);
-    expect(publico).not.toContain('conjunto');
+    const corpo = await (await detailPublico(env, 'ABC123')).text();
+    expect(corpo).toContain('"dezenas":[1,2,3,4,5]');
+    expect(corpo).toContain('Fechamento público');
+    expect(corpo).not.toContain(nome);
+    expect(corpo).not.toContain(id);
   });
 });
