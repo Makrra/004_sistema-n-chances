@@ -5,10 +5,16 @@
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
+    "test": "vitest run",
+    "test:watch": "vitest",
     "db:migrate:local": "wrangler d1 migrations apply n-chances-db --local",
-    "db:migrate:remote": "wrangler d1 migrations apply n-chances-db --remote"
+    "db:migrate:remote": "wrangler d1 migrations apply n-chances-db --remote",
+    "db:backup:prod": "node ../scripts/backup-d1.mjs n-chances-db-prod",
+    "db:backup:staging": "node ../scripts/backup-d1.mjs n-chances-db-staging"
   },
   "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.11.3",
+    "vitest": "^4.1.12",
     "wrangler": "^4.114.0"
   }
 }
