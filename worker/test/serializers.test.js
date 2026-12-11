@@ -3,6 +3,7 @@ import {
   serializeBolao, serializeParticipacao, serializeParticipacaoResumo,
   serializePendente, serializeUsuario, serializeExtrato, serializeSaque,
   serializeEstrategia, serializeJogo, serializeResultado, serializePublicoResumo,
+  serializeConjunto, serializeConjuntoItem,
 } from '../src/lib/serializers.js';
 
 // Os serializers são a fronteira entre o banco (centavos, meias-cotas, JSON
@@ -245,5 +246,73 @@ describe('serializePublicoResumo', () => {
     const out = serializePublicoResumo(row);
     expect(out.valor_cota_inteira).toBe(20);
     expect(out.valor_cota_meia).toBe(12);
+  });
+});
+
+describe('serializeConjunto', () => {
+  const linha = {
+    id: 'c1',
+    nome: 'Fechamento 20 em 6',
+    loteria: 'quina',
+    estrategia_tipo: 'FECHAMENTO',
+    estrategia_dezenas_base: JSON.stringify([1, 4, 7, 12]),
+    estrategia_descricao: 'Fechamento 20 dezenas em 6',
+    observacao: 'Montado com o grupo',
+    arquivado_em: null,
+    total_jogos: 3,
+    criado_em: '2026-12-11T10:00:00.000Z',
+    atualizado_em: null,
+  };
+
+  it('aninha a estratégia e desserializa as dezenas-base', () => {
+    const out = serializeConjunto(linha);
+    expect(out.estrategia).toEqual({
+      tipo: 'FECHAMENTO',
+      dezenas_base: [1, 4, 7, 12],
+      descricao: 'Fechamento 20 dezenas em 6',
+    });
+  });
+
+  it('devolve dezenas-base nula quando a coluna está vazia', () => {
+    const out = serializeConjunto({ ...linha, estrategia_dezenas_base: null });
+    expect(out.estrategia.dezenas_base).toBeNull();
+  });
+
+  it('usa o total_jogos vindo da consulta', () => {
+    expect(serializeConjunto(linha).total_jogos).toBe(3);
+  });
+
+  it('não inclui a lista de jogos quando os itens não são passados', () => {
+    expect(serializeConjunto(linha).jogos).toBeUndefined();
+  });
+
+  it('inclui os jogos e conta a partir deles quando os itens são passados', () => {
+    const itens = [
+      { id: 'i1', conjunto_id: 'c1', ordem: 1, dezenas: JSON.stringify([3, 7, 15, 22, 41]) },
+      { id: 'i2', conjunto_id: 'c1', ordem: 2, dezenas: JSON.stringify([1, 2, 3, 4, 5]) },
+    ];
+    const out = serializeConjunto({ ...linha, total_jogos: undefined }, itens);
+    expect(out.jogos).toHaveLength(2);
+    expect(out.jogos[0].dezenas).toEqual([3, 7, 15, 22, 41]);
+    expect(out.total_jogos).toBe(2);
+  });
+
+  it('devolve null para linha inexistente', () => {
+    expect(serializeConjunto(null)).toBeNull();
+  });
+
+  it('não expõe coluna crua de estratégia', () => {
+    const chaves = Object.keys(serializeConjunto(linha));
+    expect(chaves).not.toContain('estrategia_tipo');
+    expect(chaves).not.toContain('estrategia_dezenas_base');
+  });
+});
+
+describe('serializeConjuntoItem', () => {
+  it('desserializa as dezenas', () => {
+    const out = serializeConjuntoItem({
+      id: 'i1', conjunto_id: 'c1', ordem: 1, dezenas: JSON.stringify([3, 7, 15]),
+    });
+    expect(out).toEqual({ id: 'i1', conjunto_id: 'c1', ordem: 1, dezenas: [3, 7, 15] });
   });
 });

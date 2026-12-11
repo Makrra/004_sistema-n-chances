@@ -179,3 +179,41 @@ export function serializePublicoResumo(row) {
     valor_cota_meia: fromCentavos(row.valor_cota_meia_centavos),
   };
 }
+
+// Conjuntos de jogos reutilizáveis (ver
+// docs/superpowers/specs/2026-12-11-conjuntos-de-jogos-design.md).
+// A estratégia vem aninhada, não espalhada em colunas estrategia_*: o
+// consumidor é o admin, e lá ela é um bloco só de formulário.
+export function serializeConjuntoItem(row) {
+  return {
+    id: row.id,
+    conjunto_id: row.conjunto_id,
+    ordem: row.ordem,
+    dezenas: JSON.parse(row.dezenas),
+  };
+}
+
+export function serializeConjunto(row, itens = null) {
+  if (!row) return null;
+  const out = {
+    id: row.id,
+    nome: row.nome,
+    loteria: row.loteria,
+    estrategia: {
+      tipo: row.estrategia_tipo,
+      dezenas_base: row.estrategia_dezenas_base ? JSON.parse(row.estrategia_dezenas_base) : null,
+      descricao: row.estrategia_descricao,
+    },
+    observacao: row.observacao,
+    arquivado_em: row.arquivado_em,
+    criado_em: row.criado_em,
+    atualizado_em: row.atualizado_em,
+  };
+  if (itens) {
+    out.jogos = itens.map(i => serializeConjuntoItem(i));
+    out.total_jogos = out.jogos.length;
+  } else {
+    out.total_jogos = row.total_jogos != null ? Number(row.total_jogos) : null;
+  }
+  return out;
+}
