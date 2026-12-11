@@ -10,3 +10,7 @@ Site NChances Token de Serviços.txt
 *.csv
 data-real.sql
 data-teste.sql
+
+# Backups do D1 (npm run db:backup:prod) — dump com telefones e valores reais.
+# Este repositório é público: o dump NUNCA pode ser versionado.
+worker/backups/
