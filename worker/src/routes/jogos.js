@@ -7,6 +7,8 @@ import { newId, nowIso } from '../lib/ids.js';
 import { toCentavos } from '../lib/money.js';
 import { validarJogo } from '../lib/loterias.js';
 import { serializeEstrategia, serializeJogo, serializeResultado } from '../lib/serializers.js';
+import { planAplicarConjuntos } from '../lib/conjuntos.js';
+import { lerConjuntos } from './conjuntos.js';
 
 async function getBolaoOrThrow(env, bolaoId) {
   const bolao = await env.DB.prepare(`SELECT * FROM boloes WHERE id=?`).bind(bolaoId).first();
@@ -150,4 +152,77 @@ export async function putResultado(env, request, bolaoId) {
   } catch (err) { throw classifyD1Error(err); }
 
   return json({ ok: true });
+}
+
+// ============================================================
+// APLICAR CONJUNTOS DE JOGOS AO BOLÃO
+// ============================================================
+// Substitui a lista de jogos do bolão pelos jogos dos conjuntos escolhidos,
+// na ordem da escolha, e grava a estratégia resolvida. Ver
+// docs/superpowers/specs/2026-12-11-conjuntos-de-jogos-design.md, seções 4 e 5.
+//
+// Com jogos repetidos entre os conjuntos e `duplicados: 'avisar'` (o
+// padrão), devolve 409 com o relatório e NÃO grava nada — quem decide é o
+// organizador, que reenvia com 'manter' ou 'remover'.
+const MAX_CONJUNTOS_POR_APLICACAO = 20;
+
+export async function aplicarConjuntos(env, request, bolaoId) {
+  const bolao = await getBolaoOrThrow(env, bolaoId);
+  const body = await readJson(request);
+  const ids = body.conjunto_ids;
+  if (!Array.isArray(ids) || ids.length === 0) {
+    throw new ApiError(400, 'Escolha ao menos um conjunto de jogos.');
+  }
+  // Limite técnico, não regra de produto: lerConjuntos monta um IN (...) com um
+  // parâmetro por id, e o D1 aceita só cerca de 100 parâmetros por consulta.
+  if (ids.length > MAX_CONJUNTOS_POR_APLICACAO) {
+    throw new ApiError(400, `Escolha no máximo ${MAX_CONJUNTOS_POR_APLICACAO} conjuntos por vez.`);
+  }
+
+  const escolhidos = await lerConjuntos(env, ids);
+  if (escolhidos.length !== ids.length) {
+    throw new ApiError(400, 'Algum conjunto escolhido não existe mais.');
+  }
+
+  const plano = planAplicarConjuntos({
+    loteriaBolao: bolao.loteria,
+    conjuntos: escolhidos,
+    duplicados: body.duplicados || 'avisar',
+  });
+
+  if (!plano.ok) {
+    if (plano.motivo === 'duplicados') {
+      return json({ ok: false, duplicados: plano.duplicados }, 409);
+    }
+    throw new ApiError(400, plano.erro);
+  }
+
+  const agora = nowIso();
+  const statements = [
+    env.DB.prepare(`DELETE FROM jogos WHERE bolao_id=?`).bind(bolaoId),
+    ...plano.jogos.map((dezenas, i) => env.DB.prepare(`
+      INSERT INTO jogos (id, bolao_id, ordem, dezenas, criado_em) VALUES (?,?,?,?,?)
+    `).bind(newId(), bolaoId, i + 1, JSON.stringify(dezenas), agora)),
+  ];
+
+  // O comprovante é da aposta registrada na lotérica, não do conjunto:
+  // atualiza só os campos de estratégia e preserva o que já estava lá.
+  const existente = await env.DB.prepare(`SELECT bolao_id FROM bolao_estrategias WHERE bolao_id=?`)
+    .bind(bolaoId).first();
+  const dezenasBase = plano.estrategia.dezenas_base ? JSON.stringify(plano.estrategia.dezenas_base) : null;
+  statements.push(existente
+    ? env.DB.prepare(`
+        UPDATE bolao_estrategias SET tipo=?, dezenas_base=?, descricao=?, atualizado_em=?
+        WHERE bolao_id=?
+      `).bind(plano.estrategia.tipo, dezenasBase, plano.estrategia.descricao, agora, bolaoId)
+    : env.DB.prepare(`
+        INSERT INTO bolao_estrategias (bolao_id, tipo, dezenas_base, descricao, criado_em)
+        VALUES (?,?,?,?,?)
+      `).bind(bolaoId, plano.estrategia.tipo, dezenasBase, plano.estrategia.descricao, agora));
+
+  try {
+    await env.DB.batch(statements);
+  } catch (err) { throw classifyD1Error(err); }
+
+  return json({ ok: true, total: plano.jogos.length });
 }
