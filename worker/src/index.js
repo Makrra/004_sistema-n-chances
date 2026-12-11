@@ -8,6 +8,7 @@ import * as extrato from './routes/extrato.js';
 import * as saques from './routes/saques.js';
 import * as jogos from './routes/jogos.js';
 import * as ofertas from './routes/ofertas.js';
+import * as conjuntos from './routes/conjuntos.js';
 import * as publico from './routes/public.js';
 import { enviarResumoAcumulados } from './lib/acumulados.js';
 
@@ -72,6 +73,16 @@ const routes = [
   { method: 'DELETE', pattern: new URLPattern({ pathname: '/api/boloes/:id/ofertas/:telefone' }),   handler: (env, req, p) => ofertas.removerEnvio(env, p.id, p.telefone) },
   { method: 'GET',    pattern: new URLPattern({ pathname: '/api/templates/:chave' }),               handler: (env, req, p) => ofertas.getTemplate(env, p.chave) },
   { method: 'PUT',    pattern: new URLPattern({ pathname: '/api/templates/:chave' }),               handler: (env, req, p) => ofertas.putTemplate(env, req, p.chave) },
+
+  // Biblioteca de conjuntos de jogos reutilizáveis (organizador — atrás do
+  // Cloudflare Access, igual às rotas acima). Ver
+  // docs/superpowers/specs/2026-12-11-conjuntos-de-jogos-design.md.
+  { method: 'GET',    pattern: new URLPattern({ pathname: '/api/conjuntos' }),                      handler: (env, req) => conjuntos.listar(env, req) },
+  { method: 'POST',   pattern: new URLPattern({ pathname: '/api/conjuntos' }),                      handler: (env, req) => conjuntos.criar(env, req) },
+  { method: 'GET',    pattern: new URLPattern({ pathname: '/api/conjuntos/:id' }),                  handler: (env, req, p) => conjuntos.detalhe(env, p.id) },
+  { method: 'PUT',    pattern: new URLPattern({ pathname: '/api/conjuntos/:id' }),                  handler: (env, req, p) => conjuntos.atualizar(env, req, p.id) },
+  { method: 'DELETE', pattern: new URLPattern({ pathname: '/api/conjuntos/:id' }),                  handler: (env, req, p) => conjuntos.arquivar(env, p.id) },
+  { method: 'PUT',    pattern: new URLPattern({ pathname: '/api/conjuntos/:id/arquivamento' }),     handler: (env, req, p) => conjuntos.setArquivamento(env, req, p.id) },
 
   // Rotas públicas (sem Cloudflare Access — ver seção 10: bypass precisa ser
   // configurado à parte no Zero Trust Dashboard para /api/public/* e
