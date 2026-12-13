@@ -1609,9 +1609,10 @@ async function abrirJogos(bolaoId) {
       <textarea class="form-control" id="jg-jogos-textarea" rows="6" placeholder="Ex:&#10;01 05 12 23 34 44&#10;02 06 13 24 35 45" oninput="renderJogosPreview()">${jogosExistentes.map(j => j.dezenas.map(d => String(d).padStart(2,'0')).join(' ')).join('\n')}</textarea>
     </div>
     <div id="jg-jogos-preview" style="margin-bottom:10px"></div>
-    <div style="display:flex;gap:6px;margin-bottom:16px">
+    <div style="display:flex;gap:6px;margin-bottom:16px;flex-wrap:wrap">
       <button class="btn btn-sm" style="background:var(--green);color:#fff" onclick="salvarJogos()">Salvar jogos</button>
       <button class="btn btn-sm" style="background:var(--accent2);color:var(--info)" onclick="copiarJogos()">Copiar jogos</button>
+      <button class="btn btn-sm" style="background:var(--accent2);color:var(--info)" onclick="inserirDeConjunto('${b.id}')">🎲 Inserir de um conjunto</button>
       <button class="btn btn-sm" style="background:var(--accent2);color:var(--info)" onclick="salvarJogosComoConjunto()">💾 Salvar como conjunto</button>
     </div>
 
@@ -3047,7 +3048,10 @@ async function abrirFormConjunto(id = null) {
     if (res.error) { toast('Erro ao carregar conjunto: ' + res.error.message, true); return; }
     conjunto = res.data.conjunto;
   }
-  const jogosTexto = (conjunto?.jogos || []).map(j => j.dezenas.join(' ')).join('\n');
+  // Mesmo formato do textarea do modal 🎱 Jogos (dezenas com dois dígitos):
+  // é o mesmo organizador fazendo a mesma coisa nos dois lugares.
+  const jogosTexto = (conjunto?.jogos || [])
+    .map(j => j.dezenas.map(d => String(d).padStart(2, '0')).join(' ')).join('\n');
 
   document.getElementById('modal-conjunto-content').innerHTML = `
     <div class="modal-title">${conjunto ? 'Editar conjunto' : 'Novo conjunto'}</div>
@@ -3178,6 +3182,48 @@ async function arquivarConjunto(id) {
   await carregarConjuntos();
 }
 
+// --- Inserir de um conjunto, a partir do modal 🎱 Jogos ---
+
+// Reaproveita o mesmo endpoint da criação do bolão, inclusive o diálogo de
+// repetidos do 409. Substitui a lista de jogos do bolão inteira — igual ao que
+// "Salvar jogos" já faz — então o aviso vem antes, quando já há jogos na tela.
+//
+// O `prompt` numerado é deliberado: o modal 🎱 Jogos é montado por template de
+// string e um seletor de múltipla escolha aqui exigiria mais estado do que a
+// operação merece. O seletor confortável vive na página Conjuntos.
+async function inserirDeConjunto(bolaoId) {
+  if (!jgBolao) return;
+  if (!conjuntosCache.length) await carregarConjuntos();
+  const disponiveis = conjuntosCache.filter(c => c.loteria === jgBolao.loteria && !c.arquivado_em);
+  if (!disponiveis.length) { toast('Nenhum conjunto salvo para essa loteria.', true); return; }
+
+  const jaTemJogos = document.getElementById('jg-jogos-textarea').value
+    .split('\n').some(linha => linha.trim() !== '');
+  if (jaTemJogos && !confirm(
+    'Este bolão já tem jogos. Inserir de um conjunto SUBSTITUI todos eles. Continuar?'
+  )) return;
+
+  const opcoes = disponiveis
+    .map((c, i) => `${i + 1}. ${c.nome} (${c.total_jogos} jogo(s))`).join('\n');
+  const resposta = prompt(
+    `Conjuntos disponíveis:\n\n${opcoes}\n\n` +
+    'Digite os números na ordem desejada, separados por vírgula (ex.: 2,1).\n' +
+    'ATENÇÃO: isto substitui todos os jogos atuais do bolão.'
+  );
+  if (resposta == null) return;
+
+  const ids = resposta.split(/[\s,;]+/).filter(Boolean)
+    .map(n => disponiveis[parseInt(n, 10) - 1]?.id).filter(Boolean);
+  if (!ids.length) { toast('Nenhum conjunto reconhecido.', true); return; }
+
+  if (await aplicarConjuntosAoBolao(bolaoId, ids, 'jogos')) {
+    // Reabre o modal para mostrar os jogos e a estratégia que acabaram de
+    // ser gravados, em vez de deixar na tela o que havia antes.
+    closeModal('modal-jogos');
+    await abrirJogos(bolaoId);
+  }
+}
+
 // --- Salvar como conjunto, a partir do modal 🎱 Jogos ---
 
 // Guarda como conjunto o que está NA TELA do modal: os jogos do campo de texto
@@ -3267,7 +3313,11 @@ async function prepararSeletorConjuntos(prefixo = 'nb') {
 // Chama o endpoint e, no 409, pergunta o que fazer com os jogos repetidos.
 // O bolão já existe quando isto roda, então nenhuma resposta do organizador
 // desfaz trabalho: ele decide e a gravação acontece em seguida.
-async function aplicarConjuntosAoBolao(bolaoId, ids) {
+//
+// `origem` muda só a mensagem de falha: vindo da criação, o formulário já foi
+// limpo e é preciso dizer onde refazer; vindo do modal 🎱 Jogos, o organizador
+// já está exatamente onde refazer e os jogos dele continuam intactos.
+async function aplicarConjuntosAoBolao(bolaoId, ids, origem = 'criacao') {
   if (!ids.length) return true;
 
   let res = await api.post(`/boloes/${bolaoId}/jogos/conjuntos`, { conjunto_ids: ids });
@@ -3285,9 +3335,11 @@ async function aplicarConjuntosAoBolao(bolaoId, ids) {
     });
   }
   if (res.error) {
-    // O bolão já foi criado quando isto roda: a mensagem precisa dizer isso e
-    // onde refazer, porque o formulário é limpo logo depois.
-    toast('O bolão foi criado, mas os conjuntos NÃO foram aplicados: ' + res.error.message + '. Aplique-os depois em 🎱 Jogos, no cartão do bolão.', true);
+    toast(origem === 'criacao'
+      // O bolão já foi criado quando isto roda: a mensagem precisa dizer isso e
+      // onde refazer, porque o formulário é limpo logo depois.
+      ? 'O bolão foi criado, mas os conjuntos NÃO foram aplicados: ' + res.error.message + '. Aplique-os depois em 🎱 Jogos, no cartão do bolão.'
+      : 'Os conjuntos NÃO foram aplicados: ' + res.error.message + '. Os jogos do bolão continuam como estavam.', true);
     return false;
   }
   toast(`${res.data.total} jogo(s) gravado(s) no bolão.`);

@@ -165,6 +165,7 @@ export async function putResultado(env, request, bolaoId) {
 // padrão), devolve 409 com o relatório e NÃO grava nada — quem decide é o
 // organizador, que reenvia com 'manter' ou 'remover'.
 const MAX_CONJUNTOS_POR_APLICACAO = 20;
+const DUPLICADOS_VALIDOS = ['avisar', 'manter', 'remover'];
 
 export async function aplicarConjuntos(env, request, bolaoId) {
   const bolao = await getBolaoOrThrow(env, bolaoId);
@@ -173,13 +174,21 @@ export async function aplicarConjuntos(env, request, bolaoId) {
   if (!Array.isArray(ids) || ids.length === 0) {
     throw new ApiError(400, 'Escolha ao menos um conjunto de jogos.');
   }
-  // Limite técnico, não regra de produto: lerConjuntos monta um IN (...) com um
-  // parâmetro por id, e o D1 aceita só cerca de 100 parâmetros por consulta.
   if (!ids.every(id => typeof id === 'string' && id)) {
     throw new ApiError(400, 'Identificador de conjunto inválido.');
   }
+  // Limite técnico, não regra de produto: lerConjuntos monta um IN (...) com um
+  // parâmetro por id, e o D1 aceita só cerca de 100 parâmetros por consulta.
   if (ids.length > MAX_CONJUNTOS_POR_APLICACAO) {
     throw new ApiError(400, `Escolha no máximo ${MAX_CONJUNTOS_POR_APLICACAO} conjuntos por vez.`);
+  }
+
+  // Validado aqui, e não só na função pura: planAplicarConjuntos trata
+  // qualquer valor que não seja 'remover' como "mantém tudo", então um erro de
+  // digitação como 'remove' gravaria os repetidos em silêncio.
+  const duplicados = body.duplicados == null ? 'avisar' : body.duplicados;
+  if (!DUPLICADOS_VALIDOS.includes(duplicados)) {
+    throw new ApiError(400, `duplicados deve ser um de: ${DUPLICADOS_VALIDOS.join(', ')}.`);
   }
 
   const escolhidos = await lerConjuntos(env, ids);
@@ -190,7 +199,7 @@ export async function aplicarConjuntos(env, request, bolaoId) {
   const plano = planAplicarConjuntos({
     loteriaBolao: bolao.loteria,
     conjuntos: escolhidos,
-    duplicados: body.duplicados || 'avisar',
+    duplicados,
   });
 
   if (!plano.ok) {
