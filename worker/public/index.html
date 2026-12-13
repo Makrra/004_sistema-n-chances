@@ -296,7 +296,7 @@ select.form-control option { background: var(--bg); }
     <button class="tab-btn" onclick="filterBoloes('SORTEADO')">Sorteados</button>
   </div>
   <div id="boloes-list"></div>
-  <button class="fab" onclick="replicarOrigemId=null;openModal('modal-novo-bolao')">+</button>
+  <button class="fab" onclick="replicarOrigemId=null;openModal('modal-novo-bolao');prepararSeletorConjuntos('nb')">+</button>
 </div>
 
 <!-- ======= PAGE: CLIENTES ======= -->
@@ -369,7 +369,7 @@ select.form-control option { background: var(--bg); }
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
       <div class="form-group">
         <label class="form-label">Loteria</label>
-        <select class="form-control" id="nb-loteria">
+        <select class="form-control" id="nb-loteria" onchange="atualizarSeletorConjuntos('nb')">
           <option value="mega-sena">Mega-Sena</option>
           <option value="lotofacil">Lotofácil</option>
           <option value="quina">Quina</option>
@@ -439,6 +439,10 @@ select.form-control option { background: var(--bg); }
     <div class="form-group">
       <label class="form-label">Jogos do Bolão</label>
       <textarea class="form-control" id="nb-jogos-descricao" rows="3" placeholder="Ex:&#10;10 jogos de 15 números&#10;3 jogos de 16 números"></textarea>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Conjuntos de jogos (opcional — marque um ou mais)</label>
+      <div id="nb-conjuntos"></div>
     </div>
     <div class="form-group">
       <label class="form-label">Observação</label>
@@ -814,7 +818,11 @@ async function apiCall(method, path, body) {
   }
   let data = null;
   try { data = await res.json(); } catch { /* sem corpo */ }
-  if (!res.ok) return { data: null, error: { message: data?.error || res.statusText } };
+  // O erro carrega também o status e o corpo: alguns endpoints respondem com
+  // um payload estruturado que a tela precisa tratar (ex.: o relatório de
+  // jogos repetidos no 409 de aplicar conjuntos) e descartá-lo perdia essa
+  // informação. `message` continua sendo o que sempre foi.
+  if (!res.ok) return { data: null, error: { message: data?.error || res.statusText, status: res.status, body: data } };
   return { data, error: null };
 }
 const api = {
@@ -1370,6 +1378,9 @@ async function criarBolao() {
   closeModal('modal-novo-bolao');
   if (replicarOrigemId) await copiarJogosEstrategia(replicarOrigemId, novoBolao.id);
   replicarOrigemId = null;
+  // Aplica depois da réplica: se houver conjunto marcado, ele substitui tudo.
+  const idsConjuntos = conjuntosEscolhidos('nb');
+  if (idsConjuntos.length) await aplicarConjuntosAoBolao(novoBolao.id, idsConjuntos);
   loadBoloes();
   // limpar form
   ['nb-concurso','nb-data','nb-valor','nb-meia-cota','nb-custo','nb-premio-estimado','nb-premio-estimado-valor','nb-jogos-descricao','nb-obs','nb-nome-especial'].forEach(id => document.getElementById(id).value = '');
@@ -1377,6 +1388,7 @@ async function criarBolao() {
   document.getElementById('nb-cotas-reservadas').value = '0';
   document.getElementById('nb-tipo-sorteio').value = 'acumulado';
   toggleNomeEspecial('nb');
+  atualizarSeletorConjuntos('nb');
 }
 
 // Copia jogos + estratégia (sem o comprovante, que é específico da aposta
@@ -1979,7 +1991,8 @@ function replicarBolao(id) {
   document.getElementById('nb-obs').value = '';
   replicarOrigemId = id;
   openModal('modal-novo-bolao');
-  toast('Dados carregados — ajuste o que precisar e clique em Criar Bolão.');
+  prepararSeletorConjuntos('nb');
+  toast('Dados carregados — ajuste o que precisar. Se marcar um conjunto, ele substitui os jogos replicados.');
 }
 
 async function salvarEdicaoBolao() {
@@ -3162,6 +3175,74 @@ async function arquivarConjunto(id) {
   if (res.error) { toast('Erro ao arquivar: ' + res.error.message, true); return; }
   toast('Conjunto arquivado.');
   await carregarConjuntos();
+}
+
+// --- Seletor de conjuntos no modal de novo bolão ---
+
+// A ordem de marcação é a ordem em que os jogos entram no bolão, então é
+// guardada à parte: a ordem do DOM não diz em que sequência o organizador
+// marcou as caixas.
+const ordemConjuntosMarcados = { nb: [] };
+
+function atualizarSeletorConjuntos(prefixo = 'nb') {
+  const alvo = document.getElementById(`${prefixo}-conjuntos`);
+  if (!alvo) return;
+  const loteria = document.getElementById(`${prefixo}-loteria`).value;
+  ordemConjuntosMarcados[prefixo] = [];
+
+  const disponiveis = conjuntosCache.filter(c => c.loteria === loteria && !c.arquivado_em);
+  if (!disponiveis.length) {
+    alvo.innerHTML = '<div class="card-sub">Nenhum conjunto salvo para essa loteria.</div>';
+    return;
+  }
+  alvo.innerHTML = disponiveis.map(c => `
+    <label style="display:flex;gap:8px;align-items:center;padding:4px 0">
+      <input type="checkbox" value="${escapeHtmlAdmin(c.id)}" data-prefixo="${prefixo}" onchange="marcarConjunto(this)">
+      <span>${escapeHtmlAdmin(c.nome)} — ${c.total_jogos} jogo(s)</span>
+    </label>
+  `).join('');
+}
+
+function marcarConjunto(input) {
+  const prefixo = input.dataset.prefixo;
+  const lista = ordemConjuntosMarcados[prefixo] ||= [];
+  const i = lista.indexOf(input.value);
+  if (input.checked && i === -1) lista.push(input.value);
+  if (!input.checked && i !== -1) lista.splice(i, 1);
+}
+
+function conjuntosEscolhidos(prefixo = 'nb') {
+  return [...(ordemConjuntosMarcados[prefixo] || [])];
+}
+
+async function prepararSeletorConjuntos(prefixo = 'nb') {
+  if (!conjuntosCache.length) await carregarConjuntos();
+  atualizarSeletorConjuntos(prefixo);
+}
+
+// Chama o endpoint e, no 409, pergunta o que fazer com os jogos repetidos.
+// O bolão já existe quando isto roda, então nenhuma resposta do organizador
+// desfaz trabalho: ele decide e a gravação acontece em seguida.
+async function aplicarConjuntosAoBolao(bolaoId, ids) {
+  if (!ids.length) return true;
+
+  let res = await api.post(`/boloes/${bolaoId}/jogos/conjuntos`, { conjunto_ids: ids });
+  if (res.error?.status === 409 && res.error.body?.duplicados) {
+    const dups = res.error.body.duplicados;
+    const lista = dups
+      .map(d => `• ${d.dezenas.join(' ')} (${d.vezes}×, em ${d.conjuntos.join(' e ')})`)
+      .join('\n');
+    const remover = confirm(
+      `${dups.length} jogo(s) repetido(s) entre os conjuntos:\n\n${lista}\n\n` +
+      `OK remove os repetidos. Cancelar mantém todos como estão.`
+    );
+    res = await api.post(`/boloes/${bolaoId}/jogos/conjuntos`, {
+      conjunto_ids: ids, duplicados: remover ? 'remover' : 'manter',
+    });
+  }
+  if (res.error) { toast('Erro ao aplicar os conjuntos: ' + res.error.message, true); return false; }
+  toast(`${res.data.total} jogo(s) gravado(s) no bolão.`);
+  return true;
 }
 
 // ============================================================
