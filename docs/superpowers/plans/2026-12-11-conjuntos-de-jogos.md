@@ -404,7 +404,7 @@ describe('planAplicarConjuntos — estratégia', () => {
     expect(r.estrategia.dezenas_base).toBeNull();
   });
 
-  it('cai em SIMPLES e lista os conjuntos quando os tipos divergem', () => {
+  it('cai em SIMPLES sem nomear os conjuntos quando os tipos divergem', () => {
     const r = planAplicarConjuntos({
       loteriaBolao: 'quina',
       conjuntos: [
@@ -413,7 +413,12 @@ describe('planAplicarConjuntos — estratégia', () => {
       ],
     });
     expect(r.estrategia.tipo).toBe('SIMPLES');
-    expect(r.estrategia.descricao).toBe('Conjuntos: Fechamento 20 em 6 + Surpresinhas de outubro');
+    // A descrição não pode nomear os conjuntos: ela é gravada em
+    // bolao_estrategias.descricao e a página pública do bolão a exibe (spec,
+    // seção 6 — nenhum nome nem id de conjunto chega ao público).
+    expect(r.estrategia.descricao).toBe('Jogos de mais de um tipo de estratégia.');
+    expect(r.estrategia.descricao).not.toContain('Fechamento 20 em 6');
+    expect(r.estrategia.descricao).not.toContain('Surpresinhas de outubro');
     expect(r.estrategia.dezenas_base).toBeNull();
   });
 
@@ -459,9 +464,12 @@ function recusa(motivo, erro, duplicados = []) {
 
 // Decide a estratégia do bolão a partir dos conjuntos escolhidos. Com tipo
 // único, o tipo é mantido e as descrições são juntadas. Com tipos
-// divergentes não há tipo honesto a declarar: SIMPLES, e a descrição passa a
-// listar os conjuntos usados. As dezenas-base só sobrevivem quando há um
-// único conjunto — somar bases de fechamentos diferentes não significa nada.
+// divergentes não há tipo honesto a declarar: SIMPLES, e a descrição apenas
+// registra o que aconteceu, SEM nomear os conjuntos — ela é gravada em
+// bolao_estrategias.descricao e sai na página pública do bolão, e o nome do
+// conjunto é texto livre digitado atrás do Access (ver a seção 6 da spec,
+// "Página pública"). As dezenas-base só sobrevivem quando há um único
+// conjunto — somar bases de fechamentos diferentes não significa nada.
 function resolverEstrategia(conjuntos) {
   const tipos = [...new Set(conjuntos.map(c => c.estrategia_tipo))];
   const dezenasBase = conjuntos.length === 1 ? (conjuntos[0].estrategia_dezenas_base ?? null) : null;
@@ -478,7 +486,7 @@ function resolverEstrategia(conjuntos) {
   return {
     tipo: 'SIMPLES',
     dezenas_base: null,
-    descricao: `Conjuntos: ${conjuntos.map(c => c.nome).join(' + ')}`,
+    descricao: 'Jogos de mais de um tipo de estratégia.',
   };
 }
 
