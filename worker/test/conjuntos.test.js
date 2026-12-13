@@ -187,7 +187,9 @@ describe('planAplicarConjuntos — estratégia', () => {
     expect(r.estrategia.dezenas_base).toBeNull();
   });
 
-  it('cai em SIMPLES e lista os conjuntos quando os tipos divergem', () => {
+  // A descrição vai parar em `bolao_estrategias` e sai na página pública: ela
+  // diz o que aconteceu sem nomear nenhum conjunto (spec, seção 6).
+  it('cai em SIMPLES sem nomear os conjuntos quando os tipos divergem', () => {
     const r = planAplicarConjuntos({
       loteriaBolao: 'quina',
       conjuntos: [
@@ -196,7 +198,9 @@ describe('planAplicarConjuntos — estratégia', () => {
       ],
     });
     expect(r.estrategia.tipo).toBe('SIMPLES');
-    expect(r.estrategia.descricao).toBe('Conjuntos: Fechamento 20 em 6 + Surpresinhas de outubro');
+    expect(r.estrategia.descricao).toBe('Jogos de mais de um tipo de estratégia.');
+    expect(r.estrategia.descricao).not.toContain('Fechamento 20 em 6');
+    expect(r.estrategia.descricao).not.toContain('Surpresinhas de outubro');
     expect(r.estrategia.dezenas_base).toBeNull();
   });
 

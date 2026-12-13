@@ -160,6 +160,31 @@ describe('POST /api/boloes/:id/jogos/conjuntos', () => {
     }
   });
 
+  // Sem esta validação, 'remove' (sem o R final) seria tratado como "mantém
+  // tudo" e os jogos repetidos entrariam no bolão sem ninguém pedir.
+  it('recusa duplicados com valor fora da lista', async () => {
+    const bolaoId = await criarBolao({ loteria: 'quina' });
+    const id = await criarConjunto({ nome: 'Qualquer', jogos: [A] });
+    try {
+      await aplicarConjuntos(env, req({ conjunto_ids: [id], duplicados: 'remove' }), bolaoId);
+      throw new Error('deveria ter recusado');
+    } catch (err) {
+      expect(err).toBeInstanceOf(ApiError);
+      expect(err.status).toBe(400);
+      expect(err.message).toContain('duplicados');
+    }
+    expect(await jogosDoBolao(bolaoId)).toEqual([]);
+  });
+
+  it('aceita duplicados ausente, tratando como avisar', async () => {
+    const bolaoId = await criarBolao({ loteria: 'quina' });
+    const primeiro = await criarConjunto({ nome: 'Primeiro', jogos: [A] });
+    const segundo = await criarConjunto({ nome: 'Segundo', jogos: [A] });
+
+    const res = await aplicarConjuntos(env, req({ conjunto_ids: [primeiro, segundo] }), bolaoId);
+    expect(res.status).toBe(409);
+  });
+
   it('recusa id de conjunto inexistente', async () => {
     const bolaoId = await criarBolao({ loteria: 'quina' });
     try {
@@ -201,5 +226,41 @@ describe('aplicar conjuntos não vaza nada para a página pública', () => {
     expect(corpo).toContain('Fechamento público');
     expect(corpo).not.toContain(nome);
     expect(corpo).not.toContain(id);
+  });
+
+  // O caso acima aplica UM conjunto, e com um só conjunto a resolução da
+  // estratégia usa a descrição do próprio conjunto — o nome nunca entra, em
+  // nenhuma implementação. O único caminho em que um nome pode vazar é o de
+  // tipos divergentes, que exige dois conjuntos; é o que este teste cobre.
+  it('não expõe os nomes dos conjuntos quando os tipos divergem', async () => {
+    const bolaoId = await criarBolao({ loteria: 'quina' });
+    await env.DB.prepare(`UPDATE boloes SET codigo=? WHERE id=?`).bind('XYZ789', bolaoId).run();
+
+    const nomeUm = 'Conjunto-sentinela-aaa111-um';
+    const nomeDois = 'Conjunto-sentinela-bbb222-dois';
+    const idUm = await criarConjunto({ nome: nomeUm, jogos: [A], tipo: 'FECHAMENTO' });
+    const idDois = await criarConjunto({ nome: nomeDois, jogos: [B], tipo: 'SURPRESINHA' });
+
+    const aplicada = await aplicarConjuntos(env, req({ conjunto_ids: [idUm, idDois] }), bolaoId);
+    expect(aplicada.status).toBe(200);
+
+    // A estratégia gravada realmente caiu no ramo de tipos divergentes: sem
+    // isto o teste poderia passar por não ter exercitado o ramo nenhum.
+    const { estrategia } = await (await getEstrategia(env, bolaoId)).json();
+    expect(estrategia.tipo).toBe('SIMPLES');
+
+    const corpo = await (await detailPublico(env, 'XYZ789')).text();
+    // O corpo foi populado de verdade: os jogos copiados e os dados legítimos
+    // do bolão estão lá. Sem isto, um corpo vazio passaria nas negativas.
+    expect(corpo).toContain('"dezenas":[1,2,3,4,5]');
+    expect(corpo).toContain('"dezenas":[10,20,30,40,50]');
+    expect(corpo).toContain('XYZ789');
+    expect(corpo).toContain('quina');
+    // E nenhum nome nem id de conjunto chegou ao público.
+    expect(corpo).not.toContain(nomeUm);
+    expect(corpo).not.toContain(nomeDois);
+    expect(corpo).not.toContain('sentinela');
+    expect(corpo).not.toContain(idUm);
+    expect(corpo).not.toContain(idDois);
   });
 });

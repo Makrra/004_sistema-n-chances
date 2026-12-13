@@ -119,10 +119,13 @@ Comportamento:
    - `duplicados: 'manter'`: concatena tudo, repetidos inclusive.
 4. **Estratégia.** Se todos os conjuntos escolhidos têm o mesmo
    `estrategia_tipo`, mantém o tipo e junta as descrições. Se divergem, não há
-   tipo honesto a declarar: grava `SIMPLES` e monta a descrição listando os
-   conjuntos usados (ex.: `Conjuntos: Fechamento 20 em 6 + Surpresinhas de
-   outubro`). As dezenas-base só são aproveitadas quando há um único conjunto;
-   com mais de um, ficam nulas.
+   tipo honesto a declarar: grava `SIMPLES` e uma descrição genérica, que diz o
+   que aconteceu sem identificar nada —
+   `Jogos de mais de um tipo de estratégia.`. **A descrição não pode nomear os
+   conjuntos**: ela é gravada em `bolao_estrategias` e a página pública do
+   bolão a exibe, e a seção 6 ("Página pública") proíbe que qualquer nome ou id
+   de conjunto chegue ao público. As dezenas-base só são aproveitadas quando há
+   um único conjunto; com mais de um, ficam nulas.
 5. **Comprovante** (número, data, horário) nunca vem do conjunto: é da aposta
    registrada na lotérica. Se o bolão já tinha comprovante, ele é preservado.
 
@@ -228,8 +231,8 @@ A suíte existe (`npm test` em `worker/`). O código novo entra com teste.
 - `'remover'` mantém a primeira ocorrência;
 - `'manter'` preserva as repetições;
 - estratégia igual em todos os conjuntos é preservada;
-- estratégias divergentes caem em `SIMPLES` com descrição listando os
-  conjuntos;
+- estratégias divergentes caem em `SIMPLES` com descrição genérica, sem nome de
+  conjunto nenhum;
 - dezenas-base só aproveitadas com um único conjunto;
 - conjunto de loteria diferente da do bolão é recusado;
 - lista de conjuntos vazia é recusada.
