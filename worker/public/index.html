@@ -3240,7 +3240,12 @@ async function aplicarConjuntosAoBolao(bolaoId, ids) {
       conjunto_ids: ids, duplicados: remover ? 'remover' : 'manter',
     });
   }
-  if (res.error) { toast('Erro ao aplicar os conjuntos: ' + res.error.message, true); return false; }
+  if (res.error) {
+    // O bolão já foi criado quando isto roda: a mensagem precisa dizer isso e
+    // onde refazer, porque o formulário é limpo logo depois.
+    toast('O bolão foi criado, mas os conjuntos NÃO foram aplicados: ' + res.error.message + '. Aplique-os depois em 🎱 Jogos do bolão.', true);
+    return false;
+  }
   toast(`${res.data.total} jogo(s) gravado(s) no bolão.`);
   return true;
 }
