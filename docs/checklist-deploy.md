@@ -53,6 +53,10 @@ Gera `worker/backups/n-chances-db-prod-AAAA-MM-DDTHH-MM-SS.sql`.
 - [ ] Backup criado **e o comando terminou sem erro**. Se falhou, pare: não
       migre sem backup.
 - [ ] Conferir que o arquivo não está vazio.
+- [ ] A migração `0010_conjuntos_jogos.sql` é aditiva (só `CREATE TABLE` e
+      `CREATE INDEX`), então um `wrangler rollback` do Worker é seguro: as
+      tabelas novas ficam ociosas até o Worker voltar. Mesmo assim, backup
+      antes de aplicar.
 
 O dump tem telefones, valores e participações reais. `worker/backups/` está
 no `.gitignore` e **este repositório é público** — nunca versione nem

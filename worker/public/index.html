@@ -1612,6 +1612,7 @@ async function abrirJogos(bolaoId) {
     <div style="display:flex;gap:6px;margin-bottom:16px">
       <button class="btn btn-sm" style="background:var(--green);color:#fff" onclick="salvarJogos()">Salvar jogos</button>
       <button class="btn btn-sm" style="background:var(--accent2);color:var(--info)" onclick="copiarJogos()">Copiar jogos</button>
+      <button class="btn btn-sm" style="background:var(--accent2);color:var(--info)" onclick="salvarJogosComoConjunto()">💾 Salvar como conjunto</button>
     </div>
 
     <div class="divider"></div>
@@ -3177,6 +3178,49 @@ async function arquivarConjunto(id) {
   await carregarConjuntos();
 }
 
+// --- Salvar como conjunto, a partir do modal 🎱 Jogos ---
+
+// Guarda como conjunto o que está NA TELA do modal: os jogos do campo de texto
+// e a estratégia dos campos, mesmo que ainda não tenham sido salvos no bolão
+// (é o mesmo que "Salvar jogos" e "Salvar estratégia" gravariam). Só entram
+// jogos, tipo, dezenas-base e descrição: o comprovante (número, data e
+// horário) pertence a uma aposta de um bolão e nunca vai para um conjunto.
+// A loteria é a do bolão; o organizador não a escolhe aqui.
+async function salvarJogosComoConjunto() {
+  if (!jgBolao) return;
+  const jogos = extrairJogosValidos(); // já avisa por toast se algo é inválido
+  if (!jogos) return;
+
+  const dezenasBase = document.getElementById('jg-dezenas-base').value
+    .split(/[\s,;]+/).filter(Boolean).map(p => parseInt(p, 10)).filter(n => !Number.isNaN(n));
+  const estrategia = {
+    tipo: document.getElementById('jg-estrategia-tipo').value,
+    dezenas_base: dezenasBase.length ? dezenasBase : null,
+    descricao: document.getElementById('jg-estrategia-desc').value.trim() || null,
+  };
+
+  let nome = `${regraLoteriaAdmin(jgBolao.loteria).nome} — concurso ${jgBolao.concurso ?? ''}`.trim();
+  let aviso = '';
+  while (true) {
+    const resposta = prompt(aviso + 'Nome do conjunto:', nome);
+    if (resposta == null) return;
+    nome = resposta.trim();
+    if (!nome) { toast('Informe um nome para o conjunto.', true); return; }
+
+    const res = await api.post('/conjuntos', { nome, loteria: jgBolao.loteria, estrategia, jogos });
+    if (res.error?.status === 409) {
+      // O aviso vai dentro do próprio prompt: um toast ficaria escondido
+      // atrás da caixa de diálogo, que bloqueia a tela.
+      aviso = `Já existe um conjunto chamado "${nome}" nessa loteria. Escolha outro nome.\n\n`;
+      continue; // reabre o pedido de nome, com o texto digitado
+    }
+    if (res.error) { toast('Erro ao salvar o conjunto: ' + res.error.message, true); return; }
+    conjuntosCache = [];
+    toast(`Conjunto "${nome}" salvo com ${jogos.length} jogo(s).`);
+    return;
+  }
+}
+
 // --- Seletor de conjuntos no modal de novo bolão ---
 
 // A ordem de marcação é a ordem em que os jogos entram no bolão, então é
@@ -3243,7 +3287,7 @@ async function aplicarConjuntosAoBolao(bolaoId, ids) {
   if (res.error) {
     // O bolão já foi criado quando isto roda: a mensagem precisa dizer isso e
     // onde refazer, porque o formulário é limpo logo depois.
-    toast('O bolão foi criado, mas os conjuntos NÃO foram aplicados: ' + res.error.message + '. Aplique-os depois em 🎱 Jogos do bolão.', true);
+    toast('O bolão foi criado, mas os conjuntos NÃO foram aplicados: ' + res.error.message + '. Aplique-os depois em 🎱 Jogos, no cartão do bolão.', true);
     return false;
   }
   toast(`${res.data.total} jogo(s) gravado(s) no bolão.`);
