@@ -1,0 +1,351 @@
+# Conjuntos de jogos — o conjunto vira a aposta registrada
+
+Data: 2026-12-23
+Branch: `002_implementacoes/conjuntos-como-aposta`
+Status: aprovado em conversa, pronto para o plano de implementação
+Revisa: `docs/superpowers/specs/2026-12-11-conjuntos-de-jogos-design.md`
+
+## 1. Problema
+
+A biblioteca de conjuntos está no ar desde 2026-12-13 e funciona, mas o uso
+real mostrou três lacunas e uma inversão.
+
+**O comprovante não cabe onde está.** Hoje o número do comprovante, a data e o
+horário da aposta moram em `bolao_estrategias`, digitados no modal 🎱 Jogos do
+bolão. Quem monta o conjunto na lotérica tem o comprovante em mãos naquele
+momento — e precisa digitá-lo de novo, bolão por bolão, longe de onde montou
+os jogos.
+
+**Bolões de terceiros não têm tipo.** Quando o organizador entra num bolão de
+outra pessoa, não há estratégia a declarar nem dezenas-base a informar; os
+quatro tipos existentes (`SIMPLES`, `SURPRESINHA`, `DESDOBRAMENTO`,
+`FECHAMENTO`) todos mentem um pouco.
+
+**Um bolão guarda um comprovante só.** `bolao_estrategias` é uma linha por
+bolão. Mas um bolão pode reunir apostas feitas em momentos diferentes, cada
+uma com seu comprovante, e hoje não há onde guardá-las.
+
+**Jogos repetidos só são pegos na aplicação.** `planAplicarConjuntos` detecta
+dezenas repetidas quando conjuntos são aplicados a um bolão
+(`worker/src/lib/conjuntos.js`), mas digitar a mesma linha duas vezes no
+cadastro — de um conjunto ou dos jogos de um bolão — grava as duas em silêncio.
+
+A inversão: para resolver a primeira lacuna, o conjunto deixa de ser
+"biblioteca reutilizável" e passa a ser **a aposta registrada** — jogos,
+estratégia e comprovante juntos, representando uma aposta real feita na
+lotérica.
+
+## 2. Decisões tomadas
+
+| Decisão | Escolha |
+| --- | --- |
+| Onde mora o comprovante | No conjunto. O conjunto **é** a aposta registrada |
+| Como reaproveitar um conjunto | Duplicando-o e preenchendo um comprovante novo |
+| "Bolões Terceiros" | Quinto **tipo de estratégia**, ao lado dos quatro atuais |
+| Quantos comprovantes por bolão | Vários — um por conjunto aplicado |
+| Como a página pública mostra | Lista de comprovantes num bloco à parte; jogos seguem em lista única |
+| Bolões que já estão no ar | Continuam exibindo o comprovante que têm; nada some |
+| Estratégia no modal 🎱 Jogos | Sai. Estratégia e comprovante passam a vir só dos conjuntos |
+| Campo de digitar jogos no bolão | **Fica.** O bolão segue aceitando jogos digitados direto |
+| Jogos repetidos na própria lista | Avisa e o organizador decide: remover ou manter (mesmo padrão já adotado) |
+
+### Decisões de projeto embutidas
+
+- **Convivência, não migração.** As três colunas de comprovante de
+  `bolao_estrategias` permanecem e viram legado somente-leitura. Nenhum bolão
+  existente é reescrito. Foi o preço de "o que está no ar continua aparecendo",
+  e o preço é dois lugares guardando comprovante.
+- **A aposta gravada no bolão é cópia, sem vínculo com o conjunto.** Mesmo
+  princípio que já vale para os jogos: o bolão é registro histórico. A tabela
+  nova não guarda `conjunto_id` nem nome do conjunto — e isso também é o que
+  mantém intacta a regra de privacidade da página pública (seção 7).
+- **"Manter repetidos" continua sendo uma escolha legítima.** Num bolão de
+  terceiros, duas apostas idênticas podem ter sido feitas de verdade na
+  lotérica. O sistema avisa, não proíbe.
+- **Identidade do jogo é o conjunto de dezenas, não a ordem digitada.**
+  `3 7 15` e `15 3 7` são o mesmo jogo. É o que `chaveJogo` já faz.
+
+### Fora de escopo, de propósito
+
+- Migrar os comprovantes antigos de `bolao_estrategias` para a tabela nova.
+- Agrupar os jogos da página pública por comprovante de origem. Foi
+  considerado e recusado: exigiria guardar a origem de cada jogo e quebraria a
+  ordenação por acertos.
+- Remover a rota `PUT /api/boloes/:id/estrategia`. Ela deixa de ser chamada
+  pela tela, mas continua sendo o único caminho para os bolões legados e é
+  usada pelos testes.
+
+## 3. Modelo de dados
+
+### 3.1 Comprovante no conjunto (migração aditiva)
+
+```sql
+ALTER TABLE conjuntos_jogos ADD COLUMN comprovante_numero   TEXT;
+ALTER TABLE conjuntos_jogos ADD COLUMN comprovante_data     TEXT;  -- 'YYYY-MM-DD'
+ALTER TABLE conjuntos_jogos ADD COLUMN comprovante_horario  TEXT;  -- 'HH:MM'
+```
+
+Mesmos nomes, tipos e formatos das colunas de `bolao_estrategias` (migrações
+0006 e 0007), para o serializador e a tela reaproveitarem o que já existe. Os
+três são opcionais: um conjunto sem comprovante continua válido.
+
+### 3.2 Tipo `TERCEIROS` (migração com recriação)
+
+O SQLite não altera um `CHECK` no lugar. Duas tabelas precisam ser recriadas
+pelo padrão já usado na migração 0005 (tabela `_new`, `INSERT ... SELECT`,
+`DROP`, `RENAME`):
+
+- `conjuntos_jogos.estrategia_tipo`
+- `bolao_estrategias.tipo`
+
+O novo `CHECK` passa a ser
+`IN ('SIMPLES','DESDOBRAMENTO','FECHAMENTO','SURPRESINHA','TERCEIROS')`.
+
+**Cuidado de ordem:** a recriação de `conjuntos_jogos` precisa acontecer
+**depois** do `ADD COLUMN` da seção 3.1, ou o `INSERT ... SELECT` perde as
+colunas novas. Alternativa aceita: fazer tudo numa recriação só.
+
+**Cuidado de integridade:** `conjunto_jogos_itens` referencia
+`conjuntos_jogos(id)` com `ON DELETE CASCADE`. O `DROP TABLE` da recriação
+precisa acontecer com as foreign keys desligadas (o D1 as mantém desligadas por
+padrão em migrações, mas o plano deve verificar isso explicitamente em teste,
+não presumir), senão os itens de todos os conjuntos são apagados junto. Este é
+o risco mais alto desta entrega.
+
+### 3.3 Apostas registradas no bolão (tabela nova)
+
+```sql
+CREATE TABLE bolao_apostas (
+  id                   TEXT PRIMARY KEY,
+  bolao_id             TEXT NOT NULL REFERENCES boloes(id) ON DELETE CASCADE,
+  ordem                INTEGER NOT NULL,
+  comprovante_numero   TEXT,
+  comprovante_data     TEXT,
+  comprovante_horario  TEXT,
+  criado_em            TEXT NOT NULL
+);
+CREATE INDEX idx_bolao_apostas_bolao ON bolao_apostas(bolao_id);
+CREATE UNIQUE INDEX idx_bolao_apostas_ordem ON bolao_apostas(bolao_id, ordem);
+```
+
+Forma deliberadamente paralela à de `jogos` (`id`, `bolao_id`, `ordem`,
+`criado_em`), pelo mesmo motivo: a aplicação de conjuntos vira um mapeamento
+linha a linha.
+
+Sem `conjunto_id`: é cópia, e o vínculo não pode existir (seção 7).
+
+## 4. Regra de negócio
+
+### 4.1 Aplicar conjuntos a um bolão
+
+`POST /api/boloes/:id/jogos/conjuntos` continua com o comportamento atual
+(concatenar na ordem escolhida, 409 em repetidos, `duplicados: remover|manter`)
+e ganha uma responsabilidade: gravar as apostas.
+
+No **mesmo `env.DB.batch()`** que já grava os jogos, acrescenta:
+
+1. `DELETE FROM bolao_apostas WHERE bolao_id = ?`
+2. Um `INSERT` por conjunto aplicado **que tenha ao menos um dos três campos
+   de comprovante preenchido**, na ordem da escolha, `ordem` começando em 1.
+
+Conjunto sem nenhum campo de comprovante não gera linha. A atomicidade
+continua sendo por construção: o 409 de repetidos retorna antes do batch e não
+grava nada.
+
+`resolverEstrategia` não muda de assinatura. Com tipo único, mantém o tipo e
+junta as descrições; com tipos divergentes, cai em `SIMPLES` com a descrição
+genérica `'Jogos de mais de um tipo de estratégia.'` — que **continua sem
+nomear os conjuntos** (foi um vazamento de privacidade real, corrigido em
+`ecc350b`, e o teste que o protege permanece).
+
+`TERCEIROS` entra nessa regra como qualquer outro tipo: dois conjuntos
+`TERCEIROS` dão um bolão `TERCEIROS`; misturado com outro tipo, cai em
+`SIMPLES`.
+
+### 4.2 Dezenas-base e `TERCEIROS`
+
+Ao escolher `TERCEIROS`, o campo de dezenas-base some da tela e
+`estrategia_dezenas_base` grava `null`. O servidor **não** confia nisso: ao
+receber `tipo = 'TERCEIROS'`, descarta qualquer `dezenas_base` que venha no
+corpo, em vez de rejeitar a requisição — é um campo que a tela já não oferece,
+e rejeitar só criaria um erro que o organizador não consegue explicar.
+
+### 4.3 Jogos repetidos na própria lista
+
+A detecção que hoje está embutida em `planAplicarConjuntos` é extraída para
+uma função pura em `worker/src/lib/conjuntos.js`:
+
+```js
+// Recebe a lista de jogos na ordem digitada; devolve só os que se repetem.
+// A chave é chaveJogo(dezenas): a ordem digitada não importa.
+export function detectarRepetidos(jogos) // -> [{ dezenas, vezes, linhas: [n, ...] }]
+```
+
+`linhas` guarda os números de linha (1-based) de **todas** as ocorrências, para
+a mensagem poder dizer "linhas 2 e 7". `planAplicarConjuntos` passa a chamá-la,
+para que exista uma só definição de "repetido" no sistema. O relatório que
+`planAplicarConjuntos` já devolve (com `conjuntos: [nomes]`) é preservado: ele
+enriquece o resultado de `detectarRepetidos` com a origem, em vez de recontar.
+
+Três caminhos passam a verificar:
+
+| Caminho | Hoje | Depois |
+| --- | --- | --- |
+| `PUT /api/boloes/:id/jogos` | só valida cada linha | + repetidos |
+| `POST /api/conjuntos` e `PUT /api/conjuntos/:id` | só valida cada linha | + repetidos |
+| `POST /api/boloes/:id/jogos/conjuntos` | já verifica | inalterado, via função extraída |
+
+Contrato dos dois primeiros, copiado do que já existe no terceiro:
+
+- Sem `duplicados` no corpo, ou `duplicados: 'avisar'`, havendo repetidos:
+  responde **409** com `{ ok: false, duplicados: [...] }`, sem gravar nada.
+- `duplicados: 'remover'`: grava mantendo a primeira ocorrência de cada jogo.
+- `duplicados: 'manter'`: grava tudo como veio.
+- Qualquer outro valor: **400**, como já faz `aplicarConjuntos` — um
+  `'remove'` digitado errado não pode gravar repetidos em silêncio.
+
+## 5. API
+
+Nenhuma rota nova. O que muda:
+
+| Rota | Mudança |
+| --- | --- |
+| `POST /api/conjuntos` | aceita e grava os três campos de comprovante; aceita `tipo: 'TERCEIROS'`; aceita `duplicados` e pode responder 409 |
+| `PUT /api/conjuntos/:id` | idem |
+| `GET /api/conjuntos`, `GET /api/conjuntos/:id` | o conjunto serializado passa a trazer o comprovante |
+| `PUT /api/boloes/:id/jogos` | aceita `duplicados` e pode responder 409 |
+| `PUT /api/boloes/:id/estrategia` | aceita `tipo: 'TERCEIROS'`; deixa de ser chamada pela tela |
+| `POST /api/boloes/:id/jogos/conjuntos` | grava `bolao_apostas` no mesmo batch |
+| `GET /api/public/boloes/:codigo` | devolve `apostas: [...]` (seção 7) |
+
+`serializeConjunto` ganha os três campos. `TIPOS_ESTRATEGIA`
+(`worker/src/routes/conjuntos.js:10`) e a lista literal em `putEstrategia`
+(`worker/src/routes/jogos.js:31`) ganham `TERCEIROS` — e o plano deve notar que
+são **duas** listas, hoje duplicadas; unificá-las numa constante compartilhada
+faz parte desta entrega.
+
+## 6. Admin (`worker/public/index.html`)
+
+### Página 🎲 Conjuntos
+
+- Três campos novos no formulário, abaixo da estratégia: número do comprovante
+  (texto), data (`type="date"`), horário (`type="time"`) — mesmos tipos de
+  input do modal 🎱 Jogos de hoje (`jg-comprovante-*`).
+- `TERCEIROS` entra no `<select>` de tipo com o rótulo **Bolão de terceiros**.
+  Ao escolhê-lo, o campo `cj-dezenas-base` é escondido e seu valor ignorado.
+- Botão **Duplicar** em cada conjunto da lista: abre o formulário preenchido
+  com nome `"<nome> (cópia)"`, mesma loteria, mesma estratégia, mesmos jogos e
+  **os três campos de comprovante em branco**. É o que torna possível
+  reaproveitar um conjunto agora que ele é uma aposta.
+- `revalidarJogosConjunto()` já valida o textarea ao vivo em
+  `cj-jogos-status`; passa a apontar também as linhas repetidas, como aviso
+  (não impede digitar).
+
+### Modal 🎱 Jogos de um bolão
+
+- **Saem:** `jg-estrategia-tipo`, `jg-dezenas-base`, `jg-estrategia-desc`,
+  `jg-comprovante-numero`, `jg-comprovante-data`, `jg-comprovante-horario`, e
+  o botão que salvava a estratégia.
+- **Ficam:** o seletor de conjuntos, o textarea `jg-jogos-textarea` com seu
+  preview, e o resultado do sorteio.
+- `renderJogosPreview()` passa a marcar as linhas repetidas no preview.
+- `salvarJogosComoConjunto()` lê hoje os campos de estratégia que vão sumir.
+  Passa a criar o conjunto com `tipo: 'SIMPLES'`, sem dezenas-base, sem
+  descrição e sem comprovante, e o toast de sucesso diz que estratégia e
+  comprovante se completam na tela 🎲 Conjuntos.
+- Ao salvar jogos, havendo repetidos, um `confirm` mostra as linhas e oferece
+  remover ou manter — mesmo texto e mesma mecânica do aviso que já existe na
+  aplicação de conjuntos.
+
+### Consequência aceita
+
+Um bolão cujos jogos foram digitados à mão, sem aplicar conjunto nenhum, não
+tem comprovante para exibir. É efeito direto de o comprovante nascer no
+conjunto. A saída, quando o organizador quiser a prova pública, é cadastrar
+também o conjunto.
+
+## 7. Página pública (`worker/public/jogos-e-resultado.html`)
+
+`detailPublico` passa a devolver `apostas`, lido de `bolao_apostas` ordenado
+por `ordem`, contendo **apenas** os três campos de comprovante. Nunca o id ou o
+nome do conjunto de origem — não existem na tabela, justamente para que não
+possam vazar.
+
+Dentro do card **Estratégia**, um bloco novo lista as apostas, uma por linha:
+
+```
+Apostas registradas
+Comprovante nº 1234567890 · 14/12/2026 · 19:32
+Comprovante nº 1234567899 · 15/12/2026 · 08:05
+```
+
+Os jogos seguem como hoje: lista única, ordenada por acertos quando há
+resultado. Nada muda ali.
+
+**Compatibilidade:** quando `apostas` vem vazio, a tela exibe o comprovante
+antigo de `estrategia.comprovante_*`, exatamente como hoje. Quando `apostas`
+tem linhas, ele é ignorado. Assim nenhum bolão publicado perde o que mostra.
+
+`TIPO_ESTRATEGIA_LABEL` (`jogos-e-resultado.html:236`) ganha
+`TERCEIROS: 'Bolão de terceiros'`.
+
+A regra de ouro das rotas públicas não muda: nem telefone, nem nome de
+participante, nem valor de participação, nem nome ou id de conjunto.
+
+## 8. Testes
+
+Cada item é um teste que falha antes da mudança:
+
+1. **Comprovante no conjunto:** criar conjunto com os três campos, ler de
+   volta por `GET /api/conjuntos/:id`, conferir os três.
+2. **`TERCEIROS` aceito** em `POST /api/conjuntos` e em
+   `PUT /api/boloes/:id/estrategia`.
+3. **`TERCEIROS` descarta dezenas-base:** enviar `tipo: 'TERCEIROS'` com
+   `dezenas_base` preenchido grava `null`, respondendo 2xx.
+4. **A recriação das tabelas não perde dados:** um conjunto com jogos criado
+   antes da migração continua com nome, estratégia, comprovante **e todos os
+   seus itens** depois dela. Cobre o risco de cascade da seção 3.2.
+5. **Várias apostas:** aplicar três conjuntos, dois com comprovante e um sem,
+   gera exatamente duas linhas em `bolao_apostas`, na ordem da escolha.
+6. **Reaplicar substitui:** aplicar de novo não acumula linhas antigas.
+7. **Atomicidade:** uma aplicação que termina em 409 por repetidos não deixa
+   nenhuma linha em `bolao_apostas`.
+8. **Público devolve as apostas:** `GET /api/public/boloes/:codigo` traz
+   `apostas` com os comprovantes.
+9. **Privacidade (estende o teste existente):** o corpo da resposta pública,
+   com dois conjuntos de nomes-sentinela aplicados, não contém nenhum dos dois
+   nomes nem os ids — nem na descrição da estratégia, nem nas apostas.
+10. **Legado continua aparecendo:** bolão com comprovante em
+    `bolao_estrategias` e sem linhas em `bolao_apostas` continua devolvendo
+    `estrategia.comprovante_numero`.
+11. **`detectarRepetidos`** (teste de unidade): detecta repetição com ordens
+    de digitação diferentes, reporta todas as linhas, e devolve vazio quando
+    não há repetidos.
+12. **Repetidos em `PUT /api/boloes/:id/jogos`:** sem `duplicados`, 409 e
+    nada gravado; com `'remover'`, grava uma ocorrência; com `'manter'`, grava
+    as duas; com valor inválido, 400.
+13. **Repetidos em `POST /api/conjuntos` e `PUT /api/conjuntos/:id`:** os
+    mesmos quatro casos.
+14. **Aplicação de conjuntos inalterada:** os testes que já existem para o
+    fluxo do 409 continuam passando depois da extração de
+    `detectarRepetidos`.
+
+A suíte está em 150 testes e roda com `npx vitest run` de dentro de `worker/`
+(o projeto **não** tem script `vitest` no `package.json` — `npm run vitest`
+falha).
+
+## 9. Entrega
+
+Migrações novas, nesta ordem:
+
+- `0011_conjunto_comprovante.sql` — os três `ADD COLUMN` da seção 3.1.
+- `0012_estrategia_terceiros.sql` — a recriação das duas tabelas da seção 3.2.
+- `0013_bolao_apostas.sql` — a tabela da seção 3.3.
+
+`docs/checklist-deploy.md` ganha as três linhas. `docs/funcionalidade-conjuntos-jogos.md`
+é atualizado: o conjunto agora é a aposta, o comprovante mora nele, existe o
+tipo "Bolão de terceiros", e o modal 🎱 Jogos não tem mais estratégia.
+
+Diferente da entrega anterior, **esta não é puramente aditiva**: a 0012 recria
+duas tabelas com dados reais em produção. O backup do D1 antes de aplicar
+(`npm run db:backup:prod`) deixa de ser precaução e passa a ser obrigatório.
