@@ -5,12 +5,15 @@ describe('migração 0014 — comprovante na aplicação', () => {
   it('0014 remove o comprovante do conjunto e liga a aposta ao conjunto', async () => {
     const cols = await env.DB.prepare(`SELECT name FROM pragma_table_info('conjuntos_jogos')`).all();
     const nomes = cols.results.map(r => r.name);
+    expect(nomes).toContain('nome');               // ancora: a consulta olha a tabela certa
     expect(nomes).not.toContain('comprovante_numero');
     expect(nomes).not.toContain('comprovante_data');
     expect(nomes).not.toContain('comprovante_horario');
 
     const apostaCols = await env.DB.prepare(`SELECT name FROM pragma_table_info('bolao_apostas')`).all();
-    expect(apostaCols.results.map(r => r.name)).toContain('conjunto_id');
+    const nomesAposta = apostaCols.results.map(r => r.name);
+    expect(nomesAposta).toContain('bolao_id');     // ancora: a consulta olha a tabela certa
+    expect(nomesAposta).toContain('conjunto_id');
   });
 
   it('0014 preserva a aposta quando o conjunto e apagado', async () => {

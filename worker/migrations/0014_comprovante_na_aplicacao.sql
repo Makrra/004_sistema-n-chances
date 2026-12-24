@@ -10,6 +10,13 @@ ALTER TABLE conjuntos_jogos DROP COLUMN comprovante_horario;
 
 -- SET NULL, nao CASCADE: apagar um conjunto nao pode apagar a prova de uma
 -- aposta que foi mesmo feita na loterica.
+--
+-- Esta coluna reverte de proposito a primeira metade da decisao comentada na
+-- 0013 (bolao_apostas sem conjunto_id): o vinculo passa a existir, para o
+-- admin poder corrigir um comprovante digitado errado. A segunda metade
+-- continua valendo: nome e id de conjunto seguem proibidos na pagina publica,
+-- agora garantidos pelo serializador e por um teste-sentinela, nao pela
+-- ausencia da coluna.
 ALTER TABLE bolao_apostas ADD COLUMN conjunto_id TEXT REFERENCES conjuntos_jogos(id) ON DELETE SET NULL;
 
 CREATE INDEX idx_bolao_apostas_conjunto ON bolao_apostas(conjunto_id);
