@@ -226,6 +226,22 @@ export async function aplicarConjuntos(env, request, bolaoId) {
     `).bind(newId(), bolaoId, i + 1, JSON.stringify(dezenas), agora)),
   ];
 
+  // As apostas registradas do bolão: uma por conjunto aplicado que tenha
+  // comprovante. Entram no MESMO batch dos jogos — a consistência entre
+  // "estes jogos" e "estes comprovantes" é o que dá sentido à prova pública.
+  // Conjunto sem nenhum dos três campos não vira aposta: não há o que provar.
+  const comComprovante = escolhidos.filter(c =>
+    c.comprovante_numero || c.comprovante_data || c.comprovante_horario);
+  statements.push(env.DB.prepare(`DELETE FROM bolao_apostas WHERE bolao_id=?`).bind(bolaoId));
+  comComprovante.forEach((c, i) => {
+    statements.push(env.DB.prepare(`
+      INSERT INTO bolao_apostas (id, bolao_id, ordem, comprovante_numero, comprovante_data,
+                                 comprovante_horario, criado_em)
+      VALUES (?,?,?,?,?,?,?)
+    `).bind(newId(), bolaoId, i + 1, c.comprovante_numero || null,
+      c.comprovante_data || null, c.comprovante_horario || null, agora));
+  });
+
   // O comprovante é da aposta registrada na lotérica, não do conjunto:
   // atualiza só os campos de estratégia e preserva o que já estava lá.
   const existente = await env.DB.prepare(`SELECT bolao_id FROM bolao_estrategias WHERE bolao_id=?`)

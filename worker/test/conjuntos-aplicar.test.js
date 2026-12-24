@@ -14,9 +14,11 @@ function req(body, { method = 'POST', url = 'http://t/' } = {}) {
   });
 }
 
-async function criarConjunto({ nome, jogos, loteria = 'quina', tipo = 'SIMPLES', descricao = null }) {
+async function criarConjunto({
+  nome, jogos, loteria = 'quina', tipo = 'SIMPLES', descricao = null, ...comprovante
+}) {
   const res = await conjuntos.criar(env, req({
-    nome, loteria, jogos, estrategia: { tipo, descricao },
+    nome, loteria, jogos, estrategia: { tipo, descricao }, ...comprovante,
   }, { url: 'http://t/api/conjuntos' }));
   const { conjunto } = await res.json();
   return conjunto.id;
@@ -214,6 +216,58 @@ describe('POST /api/boloes/:id/jogos/conjuntos', () => {
       expect(err).toBeInstanceOf(ApiError);
       expect(err.status).toBe(400);
     }
+  });
+
+  async function apostasDoBolao(bolaoId) {
+    const { results } = await env.DB.prepare(
+      `SELECT * FROM bolao_apostas WHERE bolao_id=? ORDER BY ordem`
+    ).bind(bolaoId).all();
+    return results;
+  }
+
+  it('grava uma aposta por conjunto que tem comprovante, na ordem escolhida', async () => {
+    const bolaoId = await criarBolao({ loteria: 'quina' });
+    const p = await criarConjunto({ nome: 'P', jogos: [A], comprovante_numero: '111', comprovante_data: '2026-12-14' });
+    const s = await criarConjunto({ nome: 'S', jogos: [B] }); // sem comprovante
+    const t = await criarConjunto({ nome: 'T', jogos: [C], comprovante_numero: '333' });
+
+    await aplicarConjuntos(env, req({ conjunto_ids: [t, p, s] }), bolaoId);
+
+    const apostas = await apostasDoBolao(bolaoId);
+    expect(apostas).toHaveLength(2);
+    expect(apostas.map(a => a.comprovante_numero)).toEqual(['333', '111']);
+    expect(apostas.map(a => a.ordem)).toEqual([1, 2]);
+    expect(apostas[1].comprovante_data).toBe('2026-12-14');
+  });
+
+  it('reaplicar substitui as apostas, não acumula', async () => {
+    const bolaoId = await criarBolao({ loteria: 'quina' });
+    const p = await criarConjunto({ nome: 'P', jogos: [A], comprovante_numero: '111' });
+    const s = await criarConjunto({ nome: 'S', jogos: [B], comprovante_numero: '222' });
+
+    await aplicarConjuntos(env, req({ conjunto_ids: [p, s] }), bolaoId);
+    await aplicarConjuntos(env, req({ conjunto_ids: [s] }), bolaoId);
+
+    const apostas = await apostasDoBolao(bolaoId);
+    expect(apostas).toHaveLength(1);
+    expect(apostas[0].comprovante_numero).toBe('222');
+  });
+
+  it('uma aplicação recusada por repetidos não deixa aposta nenhuma', async () => {
+    const bolaoId = await criarBolao({ loteria: 'quina' });
+    const p = await criarConjunto({ nome: 'P', jogos: [A], comprovante_numero: '111' });
+    const s = await criarConjunto({ nome: 'S', jogos: [A], comprovante_numero: '222' });
+
+    const res = await aplicarConjuntos(env, req({ conjunto_ids: [p, s] }), bolaoId);
+    expect(res.status).toBe(409);
+    expect(await apostasDoBolao(bolaoId)).toHaveLength(0);
+  });
+
+  it('conjunto sem comprovante nenhum não gera aposta', async () => {
+    const bolaoId = await criarBolao({ loteria: 'quina' });
+    const p = await criarConjunto({ nome: 'P', jogos: [A] });
+    await aplicarConjuntos(env, req({ conjunto_ids: [p] }), bolaoId);
+    expect(await apostasDoBolao(bolaoId)).toHaveLength(0);
   });
 
   it('recusa bolão inexistente com 404', async () => {

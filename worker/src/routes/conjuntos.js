@@ -228,6 +228,9 @@ export async function lerConjuntos(env, ids) {
       estrategia_tipo: l.estrategia_tipo,
       estrategia_dezenas_base: l.estrategia_dezenas_base ? JSON.parse(l.estrategia_dezenas_base) : null,
       estrategia_descricao: l.estrategia_descricao,
+      comprovante_numero: l.comprovante_numero,
+      comprovante_data: l.comprovante_data,
+      comprovante_horario: l.comprovante_horario,
       jogos: jogosPorId.get(l.id) || [],
     }));
 }
