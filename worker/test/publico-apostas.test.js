@@ -48,11 +48,14 @@ describe('GET /api/public/boloes/:codigo — apostas registradas', () => {
       INSERT INTO bolao_apostas (id, bolao_id, ordem, comprovante_numero, comprovante_data, criado_em)
       VALUES (?,?,?,?,?,?)
     `).bind(crypto.randomUUID(), bolaoId, ordem, numero, data, new Date().toISOString()).run();
+    // Número e data sobem e descem no meio da sequência: nenhuma ordenação por
+    // eles, crescente ou decrescente, reproduz a ordem de escolha.
+    await inserir(3, '999', '2026-12-14');
+    await inserir(1, '555', '2026-12-07');
     await inserir(2, '111', '2026-12-01');
-    await inserir(1, '999', '2026-12-14');
 
     const { apostas } = await (await detailPublico(env, 'QN-88880013')).json();
-    expect(apostas.map(a => a.comprovante_numero)).toEqual(['999', '111']);
+    expect(apostas.map(a => a.comprovante_numero)).toEqual(['555', '111', '999']);
   });
 
   it('o comprovante legado continua aparecendo quando não há apostas', async () => {

@@ -269,10 +269,12 @@ function tituloPublico(b) {
   const tipoLabel = (b.tipo_sorteio === 'especial' && b.nome) ? escapeHtml(b.nome.toUpperCase()) : (TIPO_SORTEIO_LABEL[b.tipo_sorteio] || '');
   return `${info.emoji} ${[info.nome.toUpperCase(), tipoLabel].filter(Boolean).join(' ')}`;
 }
+// Devolve sempre texto seguro para HTML. A API não valida o formato da data do
+// comprovante: fora de AAAA-MM-DD, sai o que foi digitado, escapado.
 function fmtData(iso) {
   if (!iso) return '—';
-  const [y, m, d] = iso.slice(0, 10).split('-');
-  return `${d}/${m}/${y}`;
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?=$|[T ])/.exec(iso);
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : escapeHtml(iso);
 }
 function fmtMoeda(v) {
   if (v == null) return '—';
@@ -280,6 +282,26 @@ function fmtMoeda(v) {
 }
 function escapeHtml(s) {
   return String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+}
+
+// Recebe HTML já seguro.
+function destaque(html) {
+  return `<b style="color:var(--text)">${html}</b>`;
+}
+
+// Uma aposta registrada. Com os três campos, a linha é curta; faltando algum,
+// cada pedaço leva um rótulo, para nenhum valor ficar solto na prova.
+function linhaAposta(a) {
+  const { comprovante_numero: numero, comprovante_data: data, comprovante_horario: horario } = a;
+  const completa = numero && data && horario;
+  const partes = [];
+  if (numero) partes.push(`Comprovante nº ${destaque(escapeHtml(numero))}`);
+  if (data) partes.push(`${completa ? '' : 'Realizado em '}${destaque(fmtData(data))}`);
+  if (horario) {
+    const rotulo = completa ? '' : data ? 'às ' : 'Realizado às ';
+    partes.push(`${rotulo}${destaque(escapeHtml(horario))}`);
+  }
+  return partes.join(' · ');
 }
 
 function bolaHtml(numero, loteria, acertou, grande, classeAcerto) {
@@ -449,22 +471,15 @@ async function carregarDetalhe(codigo) {
     // API). O comprovante único de bolao_estrategias é o legado: só aparece
     // quando o bolão não tem nenhuma aposta.
     const estiloComprovante = 'font-size:.72rem;color:var(--muted);margin-top:10px;padding-top:10px;border-top:1px solid var(--border)';
-    const destaque = texto => `<b style="color:var(--text)">${escapeHtml(texto)}</b>`;
     let htmlComprovantes = '';
     if (apostas.length) {
-      const linhas = apostas.map(a => {
-        const partes = [];
-        if (a.comprovante_numero) partes.push(`Comprovante nº ${destaque(a.comprovante_numero)}`);
-        if (a.comprovante_data) partes.push(destaque(fmtData(a.comprovante_data)));
-        if (a.comprovante_horario) partes.push(destaque(a.comprovante_horario));
-        return `<div style="margin-top:4px">${partes.join(' · ')}</div>`;
-      }).join('');
+      const linhas = apostas.map(a => `<div style="margin-top:4px">${linhaAposta(a)}</div>`).join('');
       htmlComprovantes = `<div style="${estiloComprovante}"><div style="font-weight:700">Apostas registradas</div>${linhas}</div>`;
     } else if (estrategia) {
       const partes = [];
-      if (estrategia.comprovante_numero) partes.push(`Comprovante nº ${destaque(estrategia.comprovante_numero)}`);
+      if (estrategia.comprovante_numero) partes.push(`Comprovante nº ${destaque(escapeHtml(estrategia.comprovante_numero))}`);
       if (estrategia.comprovante_data) partes.push(`Realizado em ${destaque(fmtData(estrategia.comprovante_data))}`);
-      if (estrategia.comprovante_horario) partes.push(`às ${destaque(estrategia.comprovante_horario)}`);
+      if (estrategia.comprovante_horario) partes.push(`às ${destaque(escapeHtml(estrategia.comprovante_horario))}`);
       if (partes.length) htmlComprovantes = `<div style="${estiloComprovante}">${partes.join(' · ')}</div>`;
     }
 
