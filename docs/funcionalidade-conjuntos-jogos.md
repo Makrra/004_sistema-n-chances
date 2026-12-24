@@ -7,12 +7,15 @@ jogos, como criá-los e como usá-los ao montar um bolão.
 
 ## 1. Para que serve
 
-Antes, os jogos só existiam dentro de um bolão. Quem repete uma estratégia
-(por exemplo, um fechamento que já funcionou para a Quina) precisava colar tudo
-de novo a cada bolão.
+Um **conjunto** é uma **aposta real feita na lotérica**: os jogos apostados, a
+estratégia e o comprovante (número, data e horário), guardados com um nome.
 
-Um **conjunto** é uma lista de jogos com um nome, guardada para ser
-reaproveitada. Você monta uma vez e escolhe quando for criar um bolão novo.
+Um bolão pode receber vários conjuntos, e portanto vários comprovantes. Eles
+aparecem na página pública do bolão, como prova para o grupo de que as apostas
+foram feitas.
+
+Para reaproveitar um conjunto em outra aposta (a mesma estratégia no concurso
+seguinte, por exemplo), **duplique-o** e preencha o comprovante novo (seção 3.3).
 
 ## 2. O que um conjunto contém
 
@@ -21,63 +24,86 @@ reaproveitada. Você monta uma vez e escolhe quando for criar um bolão novo.
   Quina.
 - **Jogos**: uma ou mais combinações de dezenas, validadas pelas regras da
   loteria.
-- **Estratégia**: o tipo (jogos avulsos, surpresinha, desdobramento ou
-  fechamento), as dezenas-base e a descrição, quando houver.
+- **Estratégia**: o tipo (jogos avulsos, surpresinha, desdobramento, fechamento
+  ou bolão de terceiros), as dezenas-base e a descrição, quando houver.
+- **Comprovante**: número, data e horário da aposta registrada na lotérica. Os
+  três são opcionais.
 - **Observação** opcional, só para você se lembrar do que o conjunto é.
 
-### O que um conjunto não contém: o comprovante
+### Bolão de terceiros
 
-O número, a data e o horário do comprovante **nunca entram em um conjunto**. O
-comprovante é da aposta que foi registrada na lotérica para um bolão específico.
-Como o conjunto é reaproveitado em vários bolões, levar o comprovante junto
-faria o bolão seguinte exibir o comprovante de outro. Por isso, ao salvar um
-conjunto a partir de um bolão, o comprovante é deixado de fora, e ao aplicar um
-conjunto o comprovante do bolão não é alterado.
+É o tipo para quando você entra num bolão organizado por outra pessoa. Não há
+estratégia própria a declarar, então ao escolhê-lo o campo de **dezenas-base
+some** da tela e nada é gravado nele.
 
-## 3. Duas formas de criar um conjunto
+## 3. Como criar um conjunto
 
 ### 3.1 Pela tela Conjuntos
 
 Na tela de Bolões, toque em **🎲 Conjuntos** (no topo) e depois em
-**+ Novo conjunto**. Informe nome, loteria, estratégia e cole os jogos, um por
-linha. O sistema avisa linha por linha se algum jogo não respeita as regras da
-loteria. Na mesma tela você pode editar, duplicar e arquivar conjuntos.
+**+ Novo conjunto**. Informe nome, loteria, estratégia, comprovante e cole os
+jogos, um por linha. O sistema avisa linha por linha se algum jogo não respeita
+as regras da loteria, e aponta as linhas repetidas. Na mesma tela você pode
+editar, duplicar e arquivar conjuntos.
 
 ### 3.2 A partir de um bolão
 
 Abra **🎱 Jogos** em um bolão e use **💾 Salvar como conjunto**.
 
-- O conjunto leva exatamente o que está na tela do modal: os jogos do campo de
-  texto e a estratégia dos campos. Não é preciso salvar o bolão antes, mas
-  jogos com erro precisam ser corrigidos.
+- O conjunto leva os jogos que estão no campo de texto. Não é preciso salvar o
+  bolão antes, mas jogos com erro precisam ser corrigidos.
 - A loteria é a do bolão. Você não escolhe aqui.
-- O sistema sugere um nome e você pode trocá-lo.
-- Se já existir um conjunto com esse nome na mesma loteria, o sistema avisa e
-  pede outro nome, sem perder o que foi digitado.
+- O sistema sugere um nome e você pode trocá-lo. Se já existir um conjunto com
+  esse nome na mesma loteria, ele pede outro, sem perder o que foi digitado.
+- O conjunto nasce como **jogos avulsos e sem comprovante**. Complete os dois
+  depois, em **🎲 Conjuntos**.
+
+### 3.3 Duplicando um conjunto
+
+Em **🎲 Conjuntos**, **📋 Duplicar** abre o formulário já preenchido com a mesma
+loteria, estratégia e jogos, nome terminado em "(cópia)" e os **três campos de
+comprovante em branco**. Nada é gravado até você salvar.
+
+### 3.4 Jogos repetidos
+
+O sistema não grava jogos repetidos sem perguntar, seja no cadastro de um
+conjunto, em **Salvar jogos** de um bolão ou ao aplicar conjuntos. A ordem das
+dezenas não importa: `3 7 15` e `15 3 7` são o mesmo jogo.
+
+Ao salvar um conjunto ou os jogos de um bolão, aparecem até duas perguntas:
+
+1. **OK** remove os repetidos e salva. **Cancelar** passa para a segunda.
+2. **OK** salva mantendo os repetidos. **Cancelar** não salva nada.
+
+Manter é uma escolha legítima: duas apostas idênticas podem ter sido feitas de
+verdade na lotérica. A pergunta da aplicação de conjuntos está na seção 4.
 
 ## 4. Usando conjuntos ao criar um bolão
 
 No formulário de **novo bolão**, depois de escolher a loteria, aparece a lista
 dos conjuntos dela. Marque um ou mais.
 
-- A **ordem em que você marca** é a ordem em que os jogos entram no bolão.
-- Aplicar **copia** os números para o bolão. Depois disso o bolão tem os jogos
-  dele: editar ou arquivar o conjunto não muda bolões que já o usaram, e editar
-  os jogos do bolão não muda o conjunto.
-- Aplicar **substitui** a lista de jogos do bolão inteira.
-- Os visitantes da página pública do bolão veem só os jogos. O nome do conjunto
-  não aparece para eles.
+- A **ordem em que você marca** é a ordem em que os jogos e os comprovantes
+  entram no bolão.
+- Aplicar **copia** os jogos e os comprovantes para o bolão. Depois disso o
+  bolão tem os dados dele: editar ou arquivar o conjunto não muda bolões que já
+  o usaram. Para corrigir um comprovante já aplicado, corrija o conjunto e
+  aplique de novo.
+- Aplicar **substitui** os jogos e os comprovantes do bolão.
+- Cada conjunto com algum campo de comprovante preenchido vira uma linha de
+  comprovante no bolão. Conjunto sem comprovante entra só com os jogos.
+- Os visitantes da página pública veem os jogos e os comprovantes. O nome do
+  conjunto não aparece para eles.
 
 ### Estratégia do bolão
 
 - Se todos os conjuntos marcados têm o mesmo tipo de estratégia, o bolão adota
   esse tipo.
 - Se os tipos são diferentes, o bolão fica como jogos avulsos, com a descrição
-  genérica "Jogos de mais de um tipo de estratégia." — de propósito sem nome de
+  genérica "Jogos de mais de um tipo de estratégia.", de propósito sem nome de
   conjunto nenhum, porque essa descrição aparece na página pública.
 - As dezenas-base só são levadas para o bolão quando **um único** conjunto é
   aplicado. Com vários, elas seriam misturadas sem sentido.
-- O comprovante do bolão não é tocado.
 
 ### Jogos repetidos entre conjuntos
 
@@ -87,8 +113,8 @@ são e em quais conjuntos estão, e pergunta o que fazer:
 - **OK**: mantém uma só cópia de cada jogo repetido.
 - **Cancelar**: mantém todos como estão, repetidos.
 
-Em qualquer caso o bolão já existe quando a pergunta aparece, então nada do que
-você já fez se perde.
+Na criação, o bolão já existe quando a pergunta aparece, então nada do que você
+já fez se perde.
 
 ### Se a aplicação falhar
 
@@ -96,23 +122,46 @@ Se o bolão foi criado mas os conjuntos não puderam ser aplicados, o sistema
 avisa claramente. Basta abrir **🎱 Jogos** no cartão do bolão e usar
 **🎲 Inserir de um conjunto** (seção 5) para aplicá-los de novo.
 
-## 5. Inserindo conjuntos em um bolão que já existe
+## 5. O modal 🎱 Jogos de um bolão que já existe
 
-Em **🎱 Jogos**, ao lado de **💾 Salvar como conjunto**, há o botão
-**🎲 Inserir de um conjunto**. Ele usa a mesma regra da criação do bolão, só
-que num bolão que já está lá.
+O modal tem o campo de digitar jogos, os botões de conjunto e o resultado do
+sorteio. **Estratégia e comprovante não são mais preenchidos aqui**: vêm dos
+conjuntos aplicados.
+
+### 5.1 Inserir de um conjunto
+
+O botão **🎲 Inserir de um conjunto** usa a mesma regra da criação do bolão.
 
 1. O sistema mostra os conjuntos da loteria daquele bolão, numerados.
 2. Você digita os números na ordem desejada, separados por vírgula (ex.: `2,1`).
-   A ordem digitada é a ordem em que os jogos entram.
-3. Os jogos do bolão são **substituídos** pelos jogos dos conjuntos escolhidos.
-   Se o bolão já tiver jogos, o sistema pede confirmação antes.
-4. Jogos repetidos entre os conjuntos escolhidos abrem a mesma pergunta da
-   seção 4 (**OK** remove os repetidos, **Cancelar** mantém todos).
-5. Terminando, o modal reabre já com os jogos e a estratégia novos.
+3. Os jogos do bolão são **substituídos**. Se o bolão já tiver jogos, o sistema
+   pede confirmação antes. Os comprovantes também são substituídos pelos dos
+   conjuntos escolhidos.
+4. Jogos repetidos abrem a pergunta da seção 4.
+5. Terminando, o modal reabre já com os jogos novos.
 
-O comprovante do bolão não é tocado. Se algo der errado, nada é gravado e os
-jogos do bolão continuam exatamente como estavam.
+Se algo der errado, nada é gravado e o bolão continua como estava.
+
+### 5.2 Salvar jogos digitados remove os comprovantes
+
+**Salvar jogos** num bolão que tem comprovante **remove todos os comprovantes
+dele**, inclusive o antigo, da versão anterior. Um comprovante só vale como
+prova enquanto atesta *aqueles* jogos: se os jogos mudam, ele passa a ser prova
+falsa.
+
+A tela avisa antes, dizendo quantos comprovantes saem. **Cancelar não grava
+nada.** Para ter os comprovantes de volta, aplique os conjuntos de novo.
+
+Aplicar conjuntos também remove o comprovante antigo, mesmo que os conjuntos
+escolhidos não tenham comprovante nenhum.
+
+Consequência: um bolão com jogos apenas digitados não tem comprovante para
+exibir. Se o grupo precisa da prova, cadastre a aposta como conjunto e aplique-o.
+
+### Bolões que já estavam no ar
+
+O comprovante gravado neles pela versão anterior continua aparecendo na página
+pública enquanto o bolão não recebe jogos novos.
 
 ## 6. Arquivar não é apagar
 
@@ -127,12 +176,14 @@ apagados e um conjunto arquivado pode voltar quando a tela existir.
 
 ## 7. Limites e o que ficou de fora
 
-- Não há registro de qual bolão usou qual conjunto: aplicar copia os números e
-  só isso.
-- Aplicar sempre substitui os jogos; não existe modo de acrescentar aos jogos
-  que o bolão já tem.
+- Não há registro de qual bolão usou qual conjunto: aplicar copia os dados e só
+  isso.
+- Aplicar sempre substitui; não existe modo de acrescentar aos jogos que o
+  bolão já tem.
 - O sistema não gera combinações. O conjunto guarda jogos que você já tem
   prontos.
+- O servidor confere só o **formato** da data e do horário do comprovante, não
+  se a data existe.
 - As regras de cada loteria (quantidade de dezenas e faixa de números) são
   conferidas na tela como cortesia, e o servidor revalida tudo ao gravar. Se
   uma loteria mudar de regra, a tela e o servidor precisam ser atualizados
@@ -156,7 +207,7 @@ de cometer nesta funcionalidade, e ele não quebra nenhum teste:
 | Fonte de verdade (Worker) | Espelho no admin | O que acontece se divergirem |
 | --- | --- | --- |
 | `src/lib/loterias.js` → `LOTERIAS` (nome, `dezenasMin/Max`, `faixaMin/Max`, `cor`, `corTexto`) | `public/index.html` → `LOTERIAS_CORES`, lido por `regraLoteriaAdmin()` | A tela aceita ou recusa jogos por uma regra diferente da do servidor: o organizador cola, a tela diz "válido", e o `POST` volta 400 |
-| `src/routes/conjuntos.js` → `TIPOS_ESTRATEGIA` e o `CHECK` da coluna `estrategia_tipo` | `public/index.html` → `ESTRATEGIA_LABEL` (e o `<select>` do modal 🎱 Jogos) | Um tipo novo não aparece no formulário, ou um tipo removido vira erro de `CHECK` no gravar |
+| `src/lib/estrategias.js` → `TIPOS_ESTRATEGIA` (e `TIPO_SEM_DEZENAS_BASE`) e o `CHECK` das colunas `conjuntos_jogos.estrategia_tipo` e `bolao_estrategias.tipo` | `public/index.html` → `ESTRATEGIA_LABEL` (monta o `<select>` `cj-estrategia-tipo`) e `public/jogos-e-resultado.html` → `TIPO_ESTRATEGIA_LABEL` | Um tipo novo não aparece no formulário ou sai cru na página pública, ou um tipo removido vira erro 400 ao gravar |
 | `src/lib/negocio.js` → `SIGLA_LOTERIA` | `public/index.html` → `LOTERIA_LABEL` | Nomes de loteria diferentes entre a tela e os textos gerados |
 
 A página pública `worker/public/jogos-e-resultado.html` tem um terceiro espelho
@@ -170,8 +221,12 @@ novo da funcionalidade entra dentro desse bloco.
 
 ### 8.2 Modelo de dados
 
-Migração `worker/migrations/0010_conjuntos_jogos.sql`, puramente aditiva (só
-`CREATE TABLE`/`CREATE INDEX`).
+| Migração | O que faz |
+| --- | --- |
+| `0010_conjuntos_jogos.sql` | Cria `conjuntos_jogos` e `conjunto_jogos_itens` |
+| `0011_conjunto_comprovante.sql` | `ADD COLUMN` dos três campos de comprovante no conjunto |
+| `0012_estrategia_terceiros.sql` | **Recria** `conjuntos_jogos` e `bolao_estrategias` para aceitar `TERCEIROS` no `CHECK` |
+| `0013_bolao_apostas.sql` | Cria `bolao_apostas` |
 
 `conjuntos_jogos`:
 
@@ -180,13 +235,16 @@ Migração `worker/migrations/0010_conjuntos_jogos.sql`, puramente aditiva (só
 | `id` | `TEXT PRIMARY KEY` | `crypto.randomUUID()` gerado no Worker |
 | `nome` | `TEXT NOT NULL` | Texto livre do organizador |
 | `loteria` | `TEXT NOT NULL` | Chave de `LOTERIAS` |
-| `estrategia_tipo` | `TEXT NOT NULL DEFAULT 'SIMPLES'` | `CHECK` em `SIMPLES`, `DESDOBRAMENTO`, `FECHAMENTO`, `SURPRESINHA` |
-| `estrategia_dezenas_base` | `TEXT` | JSON, ex. `"[1,4,7,12]"` |
+| `estrategia_tipo` | `TEXT NOT NULL DEFAULT 'SIMPLES'` | `CHECK` em `SIMPLES`, `DESDOBRAMENTO`, `FECHAMENTO`, `SURPRESINHA`, `TERCEIROS` |
+| `estrategia_dezenas_base` | `TEXT` | JSON, ex. `"[1,4,7,12]"`; sempre `NULL` em `TERCEIROS` |
 | `estrategia_descricao` | `TEXT` | Opcional |
 | `observacao` | `TEXT` | Opcional, só para o organizador |
 | `arquivado_em` | `TEXT` | ISO 8601; preenchido = fora das listas e do seletor |
 | `criado_em` | `TEXT NOT NULL` | ISO 8601, escrito pelo Worker |
 | `atualizado_em` | `TEXT` | ISO 8601 |
+| `comprovante_numero` | `TEXT` | Opcional (0011) |
+| `comprovante_data` | `TEXT` | Opcional, `AAAA-MM-DD` (0011) |
+| `comprovante_horario` | `TEXT` | Opcional, `HH:MM` (0011) |
 
 `UNIQUE INDEX idx_conjuntos_nome (loteria, nome)` — nomes iguais em loterias
 diferentes são permitidos; na mesma loteria, não.
@@ -205,52 +263,82 @@ A forma é cópia deliberada da tabela `jogos` (`id, ordem, dezenas, criado_em`)
 isso deixa `validarJogo(loteria, dezenas)` ser reaproveitada sem adaptação e
 torna a aplicação ao bolão um mapeamento linha a linha.
 
-**Não existe coluna de comprovante em nenhuma das duas tabelas**, e isso é
-intencional — ver 8.4.
+`bolao_apostas` — os comprovantes das apostas registradas num bolão:
+
+| Coluna | Tipo | Notas |
+| --- | --- | --- |
+| `id` | `TEXT PRIMARY KEY` | |
+| `bolao_id` | `TEXT NOT NULL` | `REFERENCES boloes(id) ON DELETE CASCADE` |
+| `ordem` | `INTEGER NOT NULL` | 1-based, na ordem da escolha; `UNIQUE (bolao_id, ordem)` |
+| `comprovante_numero` | `TEXT` | |
+| `comprovante_data` | `TEXT` | `AAAA-MM-DD` |
+| `comprovante_horario` | `TEXT` | `HH:MM` |
+| `criado_em` | `TEXT NOT NULL` | ISO 8601 |
+
+**Não há `conjunto_id` nem nome do conjunto**, de propósito: a aposta é cópia, e
+sem o vínculo não há como o nome vazar para a página pública.
+
+**Foreign keys ligadas nas migrações.** O D1 aplica migrações com as foreign
+keys **ligadas**. Recriar uma tabela referenciada com `ON DELETE CASCADE` faz o
+`DROP TABLE` apagar as linhas filhas, e `PRAGMA defer_foreign_keys` não evita
+isso (adia a checagem, não a cascata). A 0012 copia `conjunto_jogos_itens` para
+`conjunto_jogos_itens_bkp` antes do `DROP` e devolve depois do `RENAME`. Vale
+para **qualquer** migração futura que recrie uma tabela assim, `boloes`
+inclusive.
 
 ### 8.3 Rotas
 
-Todas atrás do Cloudflare Access, registradas em `worker/src/index.js`.
+Registradas em `worker/src/index.js`. Todas atrás do Cloudflare Access, menos a
+pública.
 
 | Método | Rota | Corpo | Resposta |
 | --- | --- | --- | --- |
-| GET | `/api/conjuntos?loteria=&incluir_arquivados=1` | — | `200 { conjuntos: [{ id, nome, loteria, estrategia, observacao, arquivado_em, total_jogos, ... }] }` |
-| POST | `/api/conjuntos` | `{ nome, loteria, estrategia: { tipo, dezenas_base, descricao }, observacao, jogos: [[...], ...] }` | `200 { conjunto }` com os jogos; `400` jogo inválido ou loteria desconhecida; `409` nome repetido na loteria |
+| GET | `/api/conjuntos?loteria=&incluir_arquivados=1` | — | `200 { conjuntos: [...] }`, com estratégia, comprovante e `total_jogos` |
+| POST | `/api/conjuntos` | `{ nome, loteria, estrategia: { tipo, dezenas_base, descricao }, observacao, comprovante_numero, comprovante_data, comprovante_horario, jogos, duplicados }` | `200 { conjunto }`; `400` jogo inválido, loteria desconhecida, data ou horário fora do formato, `duplicados` inválido; `409` jogos repetidos ou nome repetido |
 | GET | `/api/conjuntos/:id` | — | `200 { conjunto }` com `jogos`; `404` |
-| PUT | `/api/conjuntos/:id` | igual ao POST | `200 { ok: true, total }`; **substitui a lista de jogos inteira**; `409` nome repetido |
+| PUT | `/api/conjuntos/:id` | igual ao POST | `200 { ok: true, total }`; **substitui o conjunto inteiro** (comprovante omitido é apagado); mesmos `400` e `409` |
 | DELETE | `/api/conjuntos/:id` | — | `200 { ok: true }`; arquiva, não apaga |
 | PUT | `/api/conjuntos/:id/arquivamento` | `{ "arquivado": false }` | `200 { ok: true, arquivado }`; sem tela no admin (seção 6) |
+| PUT | `/api/boloes/:id/jogos` | `{ jogos, duplicados }` | `200 { ok: true, total }`; `409` jogos repetidos; apaga apostas e comprovante legado |
 | POST | `/api/boloes/:id/jogos/conjuntos` | `{ conjunto_ids: [...], duplicados }` | ver abaixo |
+| GET | `/api/boloes/:id` | — | passou a trazer `apostas`, para o modal avisar antes de apagá-las |
+| GET | `/api/public/boloes/:codigo` | — | passou a trazer `apostas`, só com os três campos de comprovante |
+
+**Contrato de jogos repetidos**, igual nas quatro rotas que gravam jogos:
+
+- `duplicados` é opcional e, ausente, vale `'avisar'`. Os únicos valores aceitos
+  são `'avisar'`, `'manter'` e `'remover'`; qualquer outro é `400`. A validação
+  é estrita de propósito: a função pura trata tudo que não for `'remover'` como
+  "mantém tudo", então um `'remove'` sem validação gravaria os repetidos em
+  silêncio.
+- Com `'avisar'` e repetidos: `409 { ok: false, duplicados: [...] }`, e **nada é
+  gravado**. No cadastro cada item é `{ dezenas, vezes, linhas }`, onde `linhas`
+  é a posição (1-based) no array enviado; na aplicação de conjuntos é
+  `{ dezenas, vezes, conjuntos }` (nomes dos conjuntos: resposta autenticada,
+  nunca pública).
+- O `409` de nome repetido tem corpo `{ error }`; é a chave `duplicados` que
+  distingue os dois. Com os dois problemas juntos, o de jogos responde primeiro.
 
 `POST /api/boloes/:id/jogos/conjuntos` em detalhe:
 
-- `duplicados` é opcional e, ausente, vale `'avisar'`. Os únicos valores
-  aceitos são `'avisar'`, `'manter'` e `'remover'`; qualquer outro é `400`.
-  A validação é estrita de propósito: a função pura trata tudo que não for
-  `'remover'` como "mantém tudo", então um `'remove'` sem validação gravaria
-  os repetidos em silêncio.
 - `200 { ok: true, total }` — gravou `total` jogos.
-- `409 { ok: false, duplicados: [{ dezenas, vezes, conjuntos }] }` — só com
-  `duplicados: 'avisar'`. **Nada é gravado.** O admin mostra o relatório e
-  reenvia com `'manter'` ou `'remover'`. `conjuntos` traz os nomes dos
-  conjuntos de origem: é resposta autenticada, nunca pública.
 - `400` — lista vazia, id que não é texto, mais de 20 conjuntos (limite
   técnico: `lerConjuntos` monta um `IN (...)` com um parâmetro por id e o D1
   aceita cerca de 100 por consulta), conjunto inexistente, conjunto de outra
   loteria, ou jogo que não passa na revalidação.
 - `404` — bolão inexistente.
 
-Os jogos e a estratégia são gravados num único `env.DB.batch()`: ou entra
+Jogos, apostas e estratégia são gravados num único `env.DB.batch()`: ou entra
 tudo, ou não entra nada.
 
 ### 8.4 Regras que não podem regredir
 
-- **Comprovante.** `comprovante_numero`, `comprovante_data` e
-  `comprovante_horario` nunca entram nem saem de um conjunto. O `UPDATE` de
-  `bolao_estrategias` em `aplicarConjuntos` omite essas três colunas de
-  propósito, para preservar o que o bolão de destino já tinha. Teste:
-  `worker/test/conjuntos-aplicar.test.js`, "preserva o comprovante que já
-  estava no bolão".
+- **O comprovante atesta os jogos publicados.** `PUT /api/boloes/:id/jogos` e a
+  aplicação de conjuntos apagam `bolao_apostas` e zeram os três campos
+  `comprovante_*` de `bolao_estrategias` no mesmo `batch` em que trocam os
+  jogos. A confirmação na tela é cortesia; a garantia é o servidor.
+- **Legado.** A página pública mostra o comprovante de `bolao_estrategias`
+  apenas quando `apostas` vem vazio.
 - **Privacidade.** Nenhum nome e nenhum id de conjunto pode chegar à página
   pública. O caminho em que isso quase aconteceu é a resolução de estratégia
   com tipos divergentes, em `worker/src/lib/conjuntos.js`: a descrição
@@ -261,24 +349,47 @@ tudo, ou não entra nada.
   "não expõe os nomes dos conjuntos quando os tipos divergem" — ele aplica
   **dois** conjuntos com tipos divergentes, porque com um conjunto só esse
   ramo nem é executado.
-- **Arquivar, nunca apagar.** Não há `DELETE` de linha em lugar nenhum da
-  funcionalidade; `DELETE /api/conjuntos/:id` preenche `arquivado_em`.
+- **Arquivar, nunca apagar** um conjunto: `DELETE /api/conjuntos/:id` preenche
+  `arquivado_em`.
 - **Validação no servidor, sempre.** O parse do texto colado acontece no
   navegador, mas `planAplicarConjuntos` revalida cada jogo contra as regras da
   loteria do bolão, mesmo que o conjunto já tenha sido validado na criação: a
   regra pode ter mudado desde então.
 
-### 8.5 Arquivos
+### 8.5 Arquivos e testes
 
 | Arquivo | Papel |
 | --- | --- |
-| `worker/migrations/0010_conjuntos_jogos.sql` | As duas tabelas |
-| `worker/src/lib/conjuntos.js` | `planAplicarConjuntos` — função pura, sem banco |
+| `worker/migrations/0010` a `0013` | Tabelas e colunas (seção 8.2) |
+| `worker/src/lib/conjuntos.js` | `planAplicarConjuntos`, `detectarRepetidos`, `planJogosRepetidos` — funções puras, sem banco |
+| `worker/src/lib/estrategias.js` | Lista única de tipos de estratégia |
 | `worker/src/routes/conjuntos.js` | CRUD e `lerConjuntos` |
-| `worker/src/routes/jogos.js` | `aplicarConjuntos` (o endpoint do bolão) |
-| `worker/src/lib/serializers.js` | `serializeConjunto` |
-| `worker/public/index.html` | Página Conjuntos, seletor do novo bolão e os dois botões do modal 🎱 Jogos |
-| `worker/test/conjuntos.test.js` | A função pura |
+| `worker/src/routes/jogos.js` | `putJogos`, `putEstrategia` e `aplicarConjuntos` |
+| `worker/src/routes/boloes.js`, `public.js` | Devolvem `apostas` |
+| `worker/src/lib/serializers.js` | `serializeConjunto`, `serializeAposta` |
+| `worker/public/index.html` | Página Conjuntos, seletor do novo bolão e modal 🎱 Jogos |
+| `worker/public/jogos-e-resultado.html` | Lista "Apostas registradas" |
+| `worker/test/conjuntos.test.js` | As funções puras |
 | `worker/test/conjuntos-rotas.test.js` | CRUD contra D1 real |
 | `worker/test/conjuntos-schema.test.js` | Índices, `CHECK` e `ON DELETE CASCADE` |
-| `worker/test/conjuntos-aplicar.test.js` | O endpoint de aplicação e a fronteira de privacidade |
+| `worker/test/conjuntos-aposta-schema.test.js` | Migrações 0011 a 0013, inclusive que a recriação não perde jogos |
+| `worker/test/conjuntos-aplicar.test.js` | Aplicação, comprovantes e fronteira de privacidade |
+| `worker/test/jogos-repetidos.test.js` | O `409` de jogos repetidos no cadastro |
+| `worker/test/publico-apostas.test.js` | `apostas` na resposta pública |
+| `worker/test/publico-formatacao.test.js` | Formatação da data e da linha de aposta |
+
+Os testes rodam com `npx vitest run` de dentro de `worker/`.
+
+**Atenção:** `publico-formatacao.test.js` extrai o `<script>` inline de
+`jogos-e-resultado.html` e o executa via `new Function`. Ele **quebra se o HTML
+deixar de ter um único bloco `<script>`**.
+
+### 8.6 Dívidas reconhecidas
+
+- **O comprovante mora em dois lugares:** o legado em `bolao_estrategias`
+  (um por bolão) e o novo em `bolao_apostas`. Os antigos não foram migrados.
+- **`PUT /api/boloes/:id/estrategia` continua na API sem campo em tela
+  nenhuma.** O único chamador no admin é a réplica de bolão
+  (`copiarJogosEstrategia`), que copia tipo, dezenas-base e descrição, sem
+  comprovante. A rota ainda aceita gravar o comprovante legado e não valida o
+  formato dele.

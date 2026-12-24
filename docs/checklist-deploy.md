@@ -21,6 +21,106 @@ comando devolve uma coluna apagada ou um dado sobrescrito. Por isso:
   antigo.
 - Antes de qualquer migração em produção, **faça o backup** (abaixo).
 
+## Atenção: entrega "conjunto como aposta" (migrações 0011 a 0013)
+
+> **Esta entrega NÃO é puramente aditiva.** A 0012 **recria**
+> `conjuntos_jogos` e `bolao_estrategias`, com dados reais, para alterar um
+> `CHECK` (o SQLite não altera `CHECK` no lugar). É uma exceção consciente à
+> regra acima. O backup deixa de ser precaução e é **obrigatório**, e
+> `wrangler rollback` **não** desfaz a recriação das tabelas.
+
+| Migração | O que faz |
+| --- | --- |
+| `0011_conjunto_comprovante.sql` | Três colunas novas em `conjuntos_jogos` (aditiva) |
+| `0012_estrategia_terceiros.sql` | **Recria** duas tabelas |
+| `0013_bolao_apostas.sql` | Tabela nova `bolao_apostas` (aditiva) |
+
+**As três precisam estar aplicadas no D1 remoto antes de o código novo entrar.**
+Sem a 0011, inserir ou atualizar conjuntos falha em produção.
+
+Antes de migrar cada ambiente, confira o que está pendente (de dentro de
+`worker/`):
+
+```
+npx wrangler d1 migrations list n-chances-db-staging --remote --env staging
+npx wrangler d1 migrations list n-chances-db-prod --remote --env production
+```
+
+### Por que a 0012 é o ponto de risco
+
+O D1 aplica migrações com as foreign keys **ligadas**. O `DROP TABLE` de
+`conjuntos_jogos` dispara `ON DELETE CASCADE` e apaga os jogos de todos os
+conjuntos. Por isso a 0012 os copia para `conjunto_jogos_itens_bkp` antes do
+`DROP` e os restaura depois do `RENAME`. **Não remova essas linhas.** A mesma
+premissa vale para qualquer migração futura que recrie uma tabela referenciada
+com cascata, `boloes` inclusive.
+
+Essa proteção só é suficiente sozinha se `wrangler d1 migrations apply --remote`
+desfizer o arquivo inteiro quando uma instrução falha no meio. **Essa garantia
+não foi verificada** (não é verificável localmente nem controlável pelo código).
+Sem desfazimento, uma falha no meio deixa os jogos apenas em
+`conjunto_jogos_itens_bkp`: recuperáveis, mas só por quem sabe que essa tabela
+existe.
+
+### Ensaio em staging (obrigatório antes de produção)
+
+- [ ] `npm run db:backup:staging`
+- [ ] Garantir que o staging, **ainda sem a 0012**, tem pelo menos um conjunto
+      com jogos e um bolão com estratégia e comprovante (dados de teste).
+- [ ] Anotar as contagens:
+
+```
+npx wrangler d1 execute n-chances-db-staging --remote --env staging --command "SELECT (SELECT COUNT(*) FROM conjuntos_jogos) AS conjuntos, (SELECT COUNT(*) FROM conjunto_jogos_itens) AS itens, (SELECT COUNT(*) FROM bolao_estrategias) AS estrategias"
+```
+
+- [ ] Aplicar as migrações e repetir a consulta: as três contagens têm de ser
+      **iguais** às anotadas.
+- [ ] Publicar o Worker em staging e testar: criar conjunto com comprovante e
+      do tipo Bolão de terceiros; aplicar dois conjuntos num bolão; conferir os
+      comprovantes em `/jogos_e_resultado/{codigo}` numa aba anônima; salvar
+      jogos digitados e conferir o aviso (cancelar não grava nada); abrir um
+      bolão antigo com comprovante e ver que ele continua aparecendo.
+
+### Produção
+
+- [ ] `npm run db:backup:prod` terminou sem erro e o arquivo não está vazio.
+      **Sem isso, não migre.**
+- [ ] O dump tem dados reais de participantes: fica em `worker/backups/` (no
+      `.gitignore`) e **nunca** é versionado nem compartilhado.
+- [ ] Anotar o horário (ponto de restauração do Time Travel).
+- [ ] Rodar a consulta de contagens (acima) em produção, com
+      `n-chances-db-prod` e `--env production`, antes e depois.
+- [ ] Migrar, conferir as contagens e **só então** publicar o Worker.
+
+### Se a migração falhar no meio
+
+**Não rode a migração de novo, não publique o Worker e não apague nenhuma
+tabela `_bkp` ou `_new`.** Se os jogos dos conjuntos sumiram, eles estão em
+`conjunto_jogos_itens_bkp` e voltam com
+`INSERT OR IGNORE INTO conjunto_jogos_itens SELECT * FROM conjunto_jogos_itens_bkp;`
+
+Antes, veja quais tabelas existem
+(`SELECT name FROM sqlite_master WHERE type='table'`):
+
+- há `conjuntos_jogos_new` e **não** há `conjuntos_jogos`: renomeie primeiro
+  (`ALTER TABLE conjuntos_jogos_new RENAME TO conjuntos_jogos;`), ou o
+  `INSERT` acima falha;
+- há `bolao_estrategias_new` e **não** há `bolao_estrategias`: os dados estão
+  na `_new`; renomeie do mesmo jeito.
+
+Isso recupera os dados, mas deixa a migração incompleta e não registrada. Para
+voltar a um estado íntegro, prefira restaurar o banco (Time Travel ou o dump,
+seção 5) e investigar a falha em staging.
+
+### Depois de publicar: cuidado com rollback
+
+O Worker anterior funciona com o esquema novo, mas não conhece `bolao_apostas`:
+os comprovantes novos somem da página pública enquanto ele estiver no ar, e
+**trocar jogos nele não apaga as apostas**. Ao republicar a versão nova, elas
+reapareceriam sobre jogos que não são os delas. Se houve rollback, reaplique os
+conjuntos nos bolões editados nesse intervalo. Os comprovantes antigos zerados
+por trocas de jogos não voltam com o rollback.
+
 ## 1. Antes de publicar
 
 - [ ] `cd worker && npm install`
