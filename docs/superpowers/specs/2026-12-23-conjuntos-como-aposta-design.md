@@ -274,6 +274,31 @@ tem comprovante para exibir. É efeito direto de o comprovante nascer no
 conjunto. A saída, quando o organizador quiser a prova pública, é cadastrar
 também o conjunto.
 
+### Salvar jogos digitados apaga as apostas registradas
+
+Esta seção foi acrescentada durante a execução, depois que a implementação da
+Task 6 expôs um furo no desenho acima.
+
+Como o campo de digitar jogos continua existindo no bolão, existe esta
+sequência: o organizador aplica conjuntos (o bolão ganha jogos **e** os
+comprovantes das apostas), depois corrige uma dezena digitando à mão. O
+`PUT /api/boloes/:id/jogos` substituía os jogos sem tocar em `bolao_apostas` —
+e a página pública passava a exibir comprovantes de apostas que não
+correspondem mais aos jogos mostrados. É exatamente a **prova falsa** que o
+desenho inteiro existe para evitar: o comprovante só vale como prova enquanto
+atesta *aqueles* jogos.
+
+Regra: `putJogos` **apaga as apostas registradas do bolão**, no mesmo
+`env.DB.batch()` em que substitui os jogos. Jogos digitados à mão não têm
+comprovante, por definição — é a mesma regra da subseção anterior, aplicada ao
+caso em que já havia apostas.
+
+Como isso descarta dado que o organizador digitou, a tela avisa antes
+(seção 6, modal 🎱 Jogos): salvar jogos digitados num bolão que tem apostas
+registradas pede confirmação, dizendo que os comprovantes serão removidos. O
+servidor apaga de qualquer forma — a confirmação é cortesia da tela, não a
+garantia. Recuperar é refazer: aplicar os conjuntos de novo.
+
 ## 7. Página pública (`worker/public/jogos-e-resultado.html`)
 
 `detailPublico` passa a devolver `apostas`, lido de `bolao_apostas` ordenado

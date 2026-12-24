@@ -1178,6 +1178,8 @@ Ela lê hoje `jg-estrategia-tipo`, `jg-dezenas-base` e `jg-estrategia-desc`, que
 
 `confirm` listando as linhas repetidas, com remover ou manter, reenviando com o campo `duplicados`. Cancelar não grava.
 
+**Avisar que salvar jogos digitados apaga as apostas registradas.** Desde a correção da Task 6, `putJogos` apaga `bolao_apostas` no mesmo lote (ver a spec, seção 6, "Salvar jogos digitados apaga as apostas registradas"). Se o bolão aberto tem apostas registradas, `salvarJogos` pede confirmação antes: algo como "Este bolão tem N comprovante(s) de aposta, vindos dos conjuntos aplicados. Salvar os jogos digitados remove esses comprovantes da página pública. Continuar?". Cancelar não grava nada. O dado para essa contagem vem do bolão já carregado no modal — não invente uma rota nova.
+
 **Os números das linhas precisam ser traduzidos.** `extrairJogosValidos()` pula linhas em branco antes de montar o array enviado, e o `linhas` que o servidor devolve é a posição **nesse array**, não no campo de texto. Sem tradução, a mensagem "linhas 2 e 7" aponta para linhas erradas na tela — e o organizador procura um jogo repetido onde não há. Guarde, ao extrair, o índice original de cada jogo no textarea, e use esse índice ao montar a mensagem.
 
 - [ ] **Step 4b: Consertar os dois chamadores que a Task 5 quebrou**
