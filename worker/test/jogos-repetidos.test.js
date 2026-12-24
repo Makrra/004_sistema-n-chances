@@ -28,6 +28,16 @@ describe('PUT /api/boloes/:id/jogos — repetidos', () => {
     expect(jogos).toHaveLength(0);
   });
 
+  it('o 409 não apaga os jogos que o bolão já tinha', async () => {
+    const bolaoId = await criarBolao({ loteria: 'quina' });
+    await putJogos(env, req({ jogos: [B] }), bolaoId);
+    const res = await putJogos(env, req({ jogos: [A, A] }), bolaoId);
+    expect(res.status).toBe(409);
+
+    const { jogos } = await (await getJogos(env, bolaoId)).json();
+    expect(jogos.map(j => j.dezenas)).toEqual([B]);
+  });
+
   it('a ordem digitada não esconde a repetição', async () => {
     const bolaoId = await criarBolao({ loteria: 'quina' });
     const res = await putJogos(env, req({ jogos: [[1, 2, 3, 4, 5], [5, 4, 3, 2, 1]] }), bolaoId);
@@ -100,5 +110,31 @@ describe('cadastro de conjunto — repetidos', () => {
       nome: 'Ok', loteria: 'quina', estrategia: { tipo: 'SIMPLES' }, jogos: [A, A],
     }), criado.conjunto.id);
     expect(res.status).toBe(409);
+  });
+
+  const criarComB = async () => {
+    const res = await conjuntos.criar(env, req(corpo({ nome: 'So B', jogos: [B] }),
+      { method: 'POST', url: 'http://t/api/conjuntos' }));
+    return (await res.json()).conjunto.id;
+  };
+  const jogosDoConjunto = async (id) => {
+    const { conjunto } = await (await conjuntos.detalhe(env, id)).json();
+    return conjunto.jogos.map(j => j.dezenas);
+  };
+
+  it('o 409 de atualizar não apaga os jogos que o conjunto já tinha', async () => {
+    const id = await criarComB();
+    const res = await conjuntos.atualizar(env, req(corpo({ nome: 'So B', jogos: [A, A] })), id);
+    expect(res.status).toBe(409);
+    expect(await jogosDoConjunto(id)).toEqual([B]);
+  });
+
+  it('atualizar com remover grava só os jogos únicos', async () => {
+    const id = await criarComB();
+    const res = await conjuntos.atualizar(env,
+      req(corpo({ nome: 'So B', duplicados: 'remover' })), id);
+    const { total } = await res.json();
+    expect(total).toBe(2);
+    expect(await jogosDoConjunto(id)).toEqual([A, B]);
   });
 });
