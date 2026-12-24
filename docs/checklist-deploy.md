@@ -21,22 +21,29 @@ comando devolve uma coluna apagada ou um dado sobrescrito. Por isso:
   antigo.
 - Antes de qualquer migração em produção, **faça o backup** (abaixo).
 
-## Atenção: entrega "conjunto como aposta" (migrações 0011 a 0013)
+## Atenção: entrega "conjunto como aposta" (migrações 0011 a 0014)
 
 > **Esta entrega NÃO é puramente aditiva.** A 0012 **recria**
 > `conjuntos_jogos` e `bolao_estrategias`, com dados reais, para alterar um
-> `CHECK` (o SQLite não altera `CHECK` no lugar). É uma exceção consciente à
-> regra acima. O backup deixa de ser precaução e é **obrigatório**, e
-> `wrangler rollback` **não** desfaz a recriação das tabelas.
+> `CHECK` (o SQLite não altera `CHECK` no lugar), e a 0014 **apaga colunas**. É
+> uma exceção consciente à regra acima. O backup deixa de ser precaução e é
+> **obrigatório**, e `wrangler rollback` **não** desfaz nenhuma das duas.
 
 | Migração | O que faz |
 | --- | --- |
 | `0011_conjunto_comprovante.sql` | Três colunas novas em `conjuntos_jogos` (aditiva) |
 | `0012_estrategia_terceiros.sql` | **Recria** duas tabelas |
 | `0013_bolao_apostas.sql` | Tabela nova `bolao_apostas` (aditiva) |
+| `0014_comprovante_na_aplicacao.sql` | `DROP COLUMN` das três colunas da 0011; `ADD COLUMN conjunto_id` em `bolao_apostas`, com índice |
 
-**As três precisam estar aplicadas no D1 remoto antes de o código novo entrar.**
-Sem a 0011, inserir ou atualizar conjuntos falha em produção.
+**Sobre a 0014:** é só `DROP COLUMN` mais `ADD COLUMN` (e um índice). Não recria
+tabela, portanto não pede o cuidado com cascata que a 0012 exigiu. As colunas
+apagadas nascem na 0011, desta mesma entrega: em produção, onde nenhuma das
+quatro foi aplicada, não há dado a perder.
+
+**As quatro precisam estar aplicadas no D1 remoto antes de o código novo
+entrar.** O `migrations apply` aplica as pendentes em ordem. Sem a 0014, aplicar
+conjuntos a um bolão falha (`conjunto_id` não existe).
 
 Antes de migrar cada ambiente, confira o que está pendente (de dentro de
 `worker/`):
@@ -64,22 +71,27 @@ existe.
 
 ### Ensaio em staging (obrigatório antes de produção)
 
+**0012: já ensaiada.** O ensaio em staging confirmou que os itens dos conjuntos
+sobrevivem à recriação. O staging já tem as migrações até a 0013; falta a 0014 e
+o código que a acompanha.
+
 - [ ] `npm run db:backup:staging`
-- [ ] Garantir que o staging, **ainda sem a 0012**, tem pelo menos um conjunto
-      com jogos e um bolão com estratégia e comprovante (dados de teste).
 - [ ] Anotar as contagens:
 
 ```
 npx wrangler d1 execute n-chances-db-staging --remote --env staging --command "SELECT (SELECT COUNT(*) FROM conjuntos_jogos) AS conjuntos, (SELECT COUNT(*) FROM conjunto_jogos_itens) AS itens, (SELECT COUNT(*) FROM bolao_estrategias) AS estrategias"
 ```
 
-- [ ] Aplicar as migrações e repetir a consulta: as três contagens têm de ser
+- [ ] Aplicar a 0014 e repetir a consulta: as três contagens têm de ser
       **iguais** às anotadas.
-- [ ] Publicar o Worker em staging e testar: criar conjunto com comprovante e
-      do tipo Bolão de terceiros; aplicar dois conjuntos num bolão; conferir os
-      comprovantes em `/jogos_e_resultado/{codigo}` numa aba anônima; salvar
-      jogos digitados e conferir o aviso (cancelar não grava nada); abrir um
-      bolão antigo com comprovante e ver que ele continua aparecendo.
+- [ ] Publicar o Worker em staging logo em seguida (o código anterior deste
+      branch não grava conjuntos sem as colunas apagadas) e testar: criar um
+      conjunto do tipo Bolão de terceiros; criar um bolão aplicando dois
+      conjuntos, um com comprovante e outro sem (conferir o aviso); conferir o
+      comprovante em `/jogos_e_resultado/{codigo}` numa aba anônima, sem nome
+      nem id de conjunto; reabrir **🎱 Jogos**, corrigir o comprovante e aplicar;
+      salvar jogos digitados e conferir o aviso (cancelar não grava nada); abrir
+      um bolão antigo com comprovante e ver que ele continua aparecendo.
 
 ### Produção
 
