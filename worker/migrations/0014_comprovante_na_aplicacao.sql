@@ -1,0 +1,15 @@
+-- O conjunto volta a ser modelo reutilizavel: o mesmo conjunto e apostado em
+-- concursos diferentes, cada aposta com seu comprovante. Guardar o comprovante
+-- no conjunto obrigava a duplica-lo a cada aposta.
+--
+-- DROP COLUMN basta aqui: nenhuma das tres participa de indice ou CHECK, entao
+-- nao ha recriacao de tabela e nenhum risco da cascata que a 0012 enfrentou.
+ALTER TABLE conjuntos_jogos DROP COLUMN comprovante_numero;
+ALTER TABLE conjuntos_jogos DROP COLUMN comprovante_data;
+ALTER TABLE conjuntos_jogos DROP COLUMN comprovante_horario;
+
+-- SET NULL, nao CASCADE: apagar um conjunto nao pode apagar a prova de uma
+-- aposta que foi mesmo feita na loterica.
+ALTER TABLE bolao_apostas ADD COLUMN conjunto_id TEXT REFERENCES conjuntos_jogos(id) ON DELETE SET NULL;
+
+CREATE INDEX idx_bolao_apostas_conjunto ON bolao_apostas(conjunto_id);
