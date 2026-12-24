@@ -44,7 +44,7 @@ Crie `worker/test/conjuntos-aposta-schema.test.js`. O `beforeEach` global de `wo
 ```js
 import { applyD1Migrations, env, reset } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
-import { newId, nowIso } from './fixtures.js';
+import { criarBolao, newId, nowIso } from './fixtures.js';
 
 describe('migrações 0011-0013 — conjunto como aposta', () => {
   it('guarda o comprovante no conjunto', async () => {
@@ -71,8 +71,7 @@ describe('migrações 0011-0013 — conjunto como aposta', () => {
     const row = await env.DB.prepare(`SELECT estrategia_tipo FROM conjuntos_jogos WHERE id=?`).bind(id).first();
     expect(row.estrategia_tipo).toBe('TERCEIROS');
 
-    // bolao_estrategias exige um bolão: criarBolao vem de fixtures e já grava um.
-    const { criarBolao } = await import('./fixtures.js');
+    // bolao_estrategias exige um bolão: criarBolao (de fixtures.js) já grava um.
     const bolaoId = await criarBolao({ loteria: 'quina' });
     await env.DB.prepare(`
       INSERT INTO bolao_estrategias (bolao_id, tipo, criado_em) VALUES (?,?,?)
@@ -82,7 +81,6 @@ describe('migrações 0011-0013 — conjunto como aposta', () => {
   });
 
   it('bolao_apostas aceita várias linhas por bolão e recusa ordem repetida', async () => {
-    const { criarBolao } = await import('./fixtures.js');
     const bolaoId = await criarBolao({ loteria: 'quina' });
     const inserir = (ordem, numero) => env.DB.prepare(`
       INSERT INTO bolao_apostas (id, bolao_id, ordem, comprovante_numero, criado_em)
@@ -623,7 +621,8 @@ git commit -m "feat: comprovante no conjunto de jogos"
 - Test: `worker/test/jogos-repetidos.test.js` (criar)
 
 **Interfaces:**
-- Consumes: `detectarRepetidos` da Task 2; `DUPLICADOS_VALIDOS` já exportado de `worker/src/routes/jogos.js`.
+- Consumes: `detectarRepetidos` da Task 2.
+- Produz: `DUPLICADOS_VALIDOS` passa a ser **exportado de `worker/src/lib/conjuntos.js`** (hoje e uma `const` nao exportada em `worker/src/routes/jogos.js:168`); `routes/jogos.js` passa a importa-la de la, para que exista uma definicao so.
 - Produz: `PUT /api/boloes/:id/jogos`, `POST /api/conjuntos` e `PUT /api/conjuntos/:id` passam a aceitar `duplicados` e a responder 409 `{ ok: false, duplicados: [...] }`.
 
 O contrato é o mesmo que `aplicarConjuntos` já implementa: sem `duplicados` ou com `'avisar'` → 409 sem gravar; `'remover'` → mantém a primeira ocorrência; `'manter'` → grava tudo; qualquer outro valor → 400.
@@ -746,7 +745,19 @@ Expected: FAIL — o primeiro teste recebe 200 e grava os três jogos.
 
 - [ ] **Step 3: Escrever o helper compartilhado**
 
-As duas rotas precisam do mesmo trecho. Em `worker/src/lib/conjuntos.js`, abaixo de `detectarRepetidos`:
+Primeiro, mova `DUPLICADOS_VALIDOS` para `worker/src/lib/conjuntos.js` e exporte-a:
+
+```js
+// Política de jogos repetidos, igual no cadastro e na aplicação de conjuntos.
+// Estava em routes/jogos.js sem export; as três rotas que a usam agora
+// importam daqui, para não haver duas listas de valores válidos.
+export const DUPLICADOS_VALIDOS = ['avisar', 'manter', 'remover'];
+```
+
+Em `worker/src/routes/jogos.js`, apague a `const` da linha 168 e importe de
+`../lib/conjuntos.js` — `aplicarConjuntos` já a usa e precisa continuar funcionando.
+
+Depois, o helper, no mesmo arquivo, abaixo de `detectarRepetidos`:
 
 ```js
 // Resolve a política de repetidos de um cadastro: devolve `repetidos` quando o
@@ -974,7 +985,10 @@ const B = [10, 20, 30, 40, 50];
 
 describe('GET /api/public/boloes/:codigo — apostas registradas', () => {
   it('devolve os comprovantes dos conjuntos aplicados', async () => {
-    const bolaoId = await criarBolao({ loteria: 'quina', codigo: 'QN-88880010' });
+    const bolaoId = await criarBolao({ loteria: 'quina' });
+    // criarBolao nao tem parametro `codigo`: a coluna e preenchida por UPDATE,
+    // como ja fazem os testes existentes (conjuntos-aplicar.test.js).
+    await env.DB.prepare(`UPDATE boloes SET codigo=? WHERE id=?`).bind('QN-88880010', bolaoId).run();
     const p = await criarConjunto({ nome: 'P', jogos: [A], comprovante_numero: '111', comprovante_data: '2026-12-14', comprovante_horario: '19:32' });
     const s = await criarConjunto({ nome: 'S', jogos: [B], comprovante_numero: '222' });
     await aplicarConjuntos(env, req({ conjunto_ids: [p, s] }), bolaoId);
@@ -987,7 +1001,10 @@ describe('GET /api/public/boloes/:codigo — apostas registradas', () => {
   });
 
   it('o comprovante legado continua aparecendo quando não há apostas', async () => {
-    const bolaoId = await criarBolao({ loteria: 'quina', codigo: 'QN-88880011' });
+    const bolaoId = await criarBolao({ loteria: 'quina' });
+    // criarBolao nao tem parametro `codigo`: a coluna e preenchida por UPDATE,
+    // como ja fazem os testes existentes (conjuntos-aplicar.test.js).
+    await env.DB.prepare(`UPDATE boloes SET codigo=? WHERE id=?`).bind('QN-88880011', bolaoId).run();
     await putEstrategia(env, req({
       tipo: 'SIMPLES', comprovante_numero: 'LEGADO-1', comprovante_data: '2026-11-01',
     }, { method: 'PUT' }), bolaoId);
@@ -998,7 +1015,10 @@ describe('GET /api/public/boloes/:codigo — apostas registradas', () => {
   });
 
   it('a aposta não carrega id nem nome do conjunto', async () => {
-    const bolaoId = await criarBolao({ loteria: 'quina', codigo: 'QN-88880012' });
+    const bolaoId = await criarBolao({ loteria: 'quina' });
+    // criarBolao nao tem parametro `codigo`: a coluna e preenchida por UPDATE,
+    // como ja fazem os testes existentes (conjuntos-aplicar.test.js).
+    await env.DB.prepare(`UPDATE boloes SET codigo=? WHERE id=?`).bind('QN-88880012', bolaoId).run();
     const p = await criarConjunto({ nome: 'NOME-SENTINELA', jogos: [A], comprovante_numero: '111' });
     await aplicarConjuntos(env, req({ conjunto_ids: [p] }), bolaoId);
 
