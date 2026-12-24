@@ -205,131 +205,59 @@ describe('lerConjuntos', () => {
   });
 });
 
-describe('comprovante do conjunto', () => {
-  it('grava e devolve o comprovante do conjunto', async () => {
-    const res = await conjuntos.criar(env, req({
-      nome: 'Com comprovante', loteria: 'quina',
-      estrategia: { tipo: 'SIMPLES' },
-      comprovante_numero: '1234567890',
-      comprovante_data: '2026-12-14',
-      comprovante_horario: '19:32',
-      jogos: [[1, 2, 3, 4, 5]],
-    }, { url: 'http://t/api/conjuntos' }));
-    const { conjunto } = await res.json();
-    expect(conjunto.comprovante_numero).toBe('1234567890');
-    expect(conjunto.comprovante_data).toBe('2026-12-14');
-    expect(conjunto.comprovante_horario).toBe('19:32');
+// O comprovante pertence à aplicação do conjunto num bolão, não ao conjunto: o
+// mesmo conjunto é apostado em vários concursos, cada um com o seu.
+describe('o conjunto não guarda comprovante', () => {
+  const COMPROVANTE = {
+    comprovante_numero: '999', comprovante_data: '2026-12-20', comprovante_horario: '19:30',
+  };
 
-    const detalhe = await (await conjuntos.detalhe(env, conjunto.id)).json();
-    expect(detalhe.conjunto.comprovante_numero).toBe('1234567890');
-  });
+  function esperarSemComprovante(conjunto) {
+    expect(conjunto).not.toHaveProperty('comprovante_numero');
+    expect(conjunto).not.toHaveProperty('comprovante_data');
+    expect(conjunto).not.toHaveProperty('comprovante_horario');
+  }
 
-  it('o comprovante é opcional', async () => {
-    const res = await conjuntos.criar(env, req({
-      nome: 'Sem comprovante', loteria: 'quina',
-      estrategia: { tipo: 'SIMPLES' }, jogos: [[1, 2, 3, 4, 5]],
-    }, { url: 'http://t/api/conjuntos' }));
-    const { conjunto } = await res.json();
-    expect(conjunto.comprovante_numero).toBeNull();
-    expect(conjunto.comprovante_data).toBeNull();
-    expect(conjunto.comprovante_horario).toBeNull();
-  });
-
-  it('campo só com espaços não vira comprovante', async () => {
-    const conjunto = await criarValido({
-      nome: 'Só espaços', comprovante_numero: '   ',
-      comprovante_data: '  ', comprovante_horario: ' ',
-    });
-    expect(conjunto.comprovante_numero).toBeNull();
-    expect(conjunto.comprovante_data).toBeNull();
-    expect(conjunto.comprovante_horario).toBeNull();
-  });
-
-  it('atualizar troca o comprovante', async () => {
-    const criado = await (await conjuntos.criar(env, req({
-      nome: 'Troca', loteria: 'quina', estrategia: { tipo: 'SIMPLES' },
-      comprovante_numero: '111', jogos: [[1, 2, 3, 4, 5]],
-    }, { url: 'http://t/api/conjuntos' }))).json();
-
-    await conjuntos.atualizar(env, req({
-      nome: 'Troca', loteria: 'quina', estrategia: { tipo: 'SIMPLES' },
-      comprovante_numero: '222', comprovante_data: '2026-11-03',
-      comprovante_horario: '08:47', jogos: [[1, 2, 3, 4, 5]],
-    }, { method: 'PUT' }), criado.conjunto.id);
-
-    const detalhe = await (await conjuntos.detalhe(env, criado.conjunto.id)).json();
-    expect(detalhe.conjunto.comprovante_numero).toBe('222');
-    expect(detalhe.conjunto.comprovante_data).toBe('2026-11-03');
-    expect(detalhe.conjunto.comprovante_horario).toBe('08:47');
-  });
-
-  it('atualizar com os campos vazios limpa o comprovante', async () => {
-    const criado = await criarValido({
-      nome: 'Limpa', comprovante_numero: '5550001111',
-      comprovante_data: '2026-09-18', comprovante_horario: '11:21',
-    });
-    await conjuntos.atualizar(env, req({
-      ...CORPO_VALIDO, nome: 'Limpa', comprovante_numero: '',
-      comprovante_data: '', comprovante_horario: '',
-    }, { method: 'PUT' }), criado.id);
+  it('ignora comprovante enviado ao criar conjunto', async () => {
+    const criado = await criarValido(COMPROVANTE);
+    esperarSemComprovante(criado);
 
     const { conjunto } = await (await conjuntos.detalhe(env, criado.id)).json();
-    expect(conjunto.comprovante_numero).toBeNull();
-    expect(conjunto.comprovante_data).toBeNull();
-    expect(conjunto.comprovante_horario).toBeNull();
+    esperarSemComprovante(conjunto);
+    const { conjuntos: lista } = await (await conjuntos.listar(env, req(undefined, { method: 'GET' }))).json();
+    esperarSemComprovante(lista[0]);
+    const [lido] = await conjuntos.lerConjuntos(env, [criado.id]);
+    esperarSemComprovante(lido);
   });
 
-  it('a listagem também traz o comprovante', async () => {
-    const criado = await criarValido({
-      nome: 'Listado com comprovante', comprovante_numero: '9876543210',
-      comprovante_data: '2026-10-05', comprovante_horario: '14:08',
-    });
-    const res = await conjuntos.listar(env, new Request('http://t/api/conjuntos'));
-    const { conjuntos: lista } = await res.json();
-    expect(lista.find(c => c.id === criado.id)).toMatchObject({
-      comprovante_numero: '9876543210',
-      comprovante_data: '2026-10-05',
-      comprovante_horario: '14:08',
-    });
+  // A tela antiga segue mandando os campos até ser trocada: ignorar, não recusar.
+  it('ignora comprovante enviado ao atualizar, mesmo fora do formato', async () => {
+    const criado = await criarValido();
+    const res = await conjuntos.atualizar(env, req({
+      ...CORPO_VALIDO, observacao: 'nova', ...COMPROVANTE, comprovante_data: '20/12/2026',
+    }, { method: 'PUT' }), criado.id);
+    expect(res.status).toBe(200);
+
+    const { conjunto } = await (await conjuntos.detalhe(env, criado.id)).json();
+    expect(conjunto.observacao).toBe('nova');
+    expect(conjunto.atualizado_em).toBeTruthy();
+    esperarSemComprovante(conjunto);
   });
 });
 
-describe('formato do comprovante do conjunto', () => {
-  const recusado = { status: 400 };
-
-  it.each(['14/12/2026', '2026-1-4', '2026-12-14T19:32'])('recusa data fora do formato: %s', async data => {
-    await expect(conjuntos.criar(env, req({ ...CORPO_VALIDO, comprovante_data: data })))
-      .rejects.toMatchObject({ ...recusado, message: expect.stringContaining('AAAA-MM-DD') });
+// lerComprovante continua em uso pelo comprovante de putEstrategia.
+describe('lerComprovante', () => {
+  it.each(['14/12/2026', '2026-1-4', '2026-12-14T19:32'])('recusa data fora do formato: %s', data => {
+    expect(() => conjuntos.lerComprovante({ comprovante_data: data })).toThrow('AAAA-MM-DD');
   });
 
-  it.each(['9:05', '19h32', '19:32:00'])('recusa horario fora do formato: %s', async horario => {
-    await expect(conjuntos.criar(env, req({ ...CORPO_VALIDO, comprovante_horario: horario })))
-      .rejects.toMatchObject({ ...recusado, message: expect.stringContaining('HH:MM') });
+  it.each(['9:05', '19h32', '19:32:00'])('recusa horario fora do formato: %s', horario => {
+    expect(() => conjuntos.lerComprovante({ comprovante_horario: horario })).toThrow('HH:MM');
   });
 
-  it('a atualização também recusa', async () => {
-    const criado = await criarValido();
-    await expect(conjuntos.atualizar(
-      env, req({ ...CORPO_VALIDO, comprovante_data: '14/12/2026' }, { method: 'PUT' }), criado.id,
-    )).rejects.toMatchObject(recusado);
-  });
-
-  it('aceita data e horário nulos', async () => {
-    const criado = await criarValido({ comprovante_data: null, comprovante_horario: null });
-    expect(criado.comprovante_data).toBeNull();
-    expect(criado.comprovante_horario).toBeNull();
-  });
-
-  // É o que o formulário manda quando o organizador limpa o campo.
-  it('aceita data e horário vazios', async () => {
-    const criado = await criarValido({ comprovante_data: '', comprovante_horario: '' });
-    expect(criado.comprovante_data).toBeNull();
-    expect(criado.comprovante_horario).toBeNull();
-  });
-
-  it('aceita data e horário no formato', async () => {
-    const criado = await criarValido({ comprovante_data: '2026-12-14', comprovante_horario: '19:32' });
-    expect(criado.comprovante_data).toBe('2026-12-14');
-    expect(criado.comprovante_horario).toBe('19:32');
+  it.each([undefined, null, '', '  '])('trata %j como ausência', vazio => {
+    expect(conjuntos.lerComprovante({
+      comprovante_numero: vazio, comprovante_data: vazio, comprovante_horario: vazio,
+    })).toEqual({ comprovanteNumero: null, comprovanteData: null, comprovanteHorario: null });
   });
 });

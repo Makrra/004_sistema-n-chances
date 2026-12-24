@@ -14,11 +14,9 @@ function req(body, { method = 'POST', url = 'http://t/' } = {}) {
   });
 }
 
-async function criarConjunto({
-  nome, jogos, loteria = 'quina', tipo = 'SIMPLES', descricao = null, ...comprovante
-}) {
+async function criarConjunto({ nome, jogos, loteria = 'quina', tipo = 'SIMPLES', descricao = null }) {
   const res = await conjuntos.criar(env, req({
-    nome, loteria, jogos, estrategia: { tipo, descricao }, ...comprovante,
+    nome, loteria, jogos, estrategia: { tipo, descricao },
   }, { url: 'http://t/api/conjuntos' }));
   const { conjunto } = await res.json();
   return conjunto.id;
@@ -27,6 +25,17 @@ async function criarConjunto({
 const A = [1, 2, 3, 4, 5];
 const B = [10, 20, 30, 40, 50];
 const C = [11, 22, 33, 44, 55];
+
+// Grava as apostas direto na tabela: os casos que usam isto tratam do destino de
+// apostas que já existem, não de como a aplicação as cria.
+async function registrarApostas(bolaoId, apostas) {
+  for (const [i, { numero, conjuntoId = null }] of apostas.entries()) {
+    await env.DB.prepare(`
+      INSERT INTO bolao_apostas (id, bolao_id, ordem, conjunto_id, comprovante_numero, criado_em)
+      VALUES (?,?,?,?,?,?)
+    `).bind(crypto.randomUUID(), bolaoId, i + 1, conjuntoId, numero, new Date().toISOString()).run();
+  }
+}
 
 async function jogosDoBolao(bolaoId) {
   const { jogos } = await (await getJogos(env, bolaoId)).json();
@@ -274,39 +283,16 @@ describe('POST /api/boloes/:id/jogos/conjuntos', () => {
     return results;
   }
 
-  it('grava uma aposta por conjunto que tem comprovante, na ordem escolhida', async () => {
-    const bolaoId = await criarBolao({ loteria: 'quina' });
-    const p = await criarConjunto({ nome: 'P', jogos: [A], comprovante_numero: '111', comprovante_data: '2026-12-14' });
-    const s = await criarConjunto({ nome: 'S', jogos: [B] }); // sem comprovante
-    const t = await criarConjunto({ nome: 'T', jogos: [C], comprovante_numero: '333' });
-
-    await aplicarConjuntos(env, req({ conjunto_ids: [t, s, p] }), bolaoId);
-
-    const apostas = await apostasDoBolao(bolaoId);
-    expect(apostas).toHaveLength(2);
-    expect(apostas.map(a => a.comprovante_numero)).toEqual(['333', '111']);
-    expect(apostas.map(a => a.ordem)).toEqual([1, 2]);
-    expect(apostas[1].comprovante_data).toBe('2026-12-14');
-  });
-
-  it('reaplicar substitui as apostas, não acumula', async () => {
-    const bolaoId = await criarBolao({ loteria: 'quina' });
-    const p = await criarConjunto({ nome: 'P', jogos: [A], comprovante_numero: '111' });
-    const s = await criarConjunto({ nome: 'S', jogos: [B], comprovante_numero: '222' });
-
-    await aplicarConjuntos(env, req({ conjunto_ids: [p, s] }), bolaoId);
-    await aplicarConjuntos(env, req({ conjunto_ids: [s] }), bolaoId);
-
-    const apostas = await apostasDoBolao(bolaoId);
-    expect(apostas).toHaveLength(1);
-    expect(apostas[0].comprovante_numero).toBe('222');
-  });
+  // Pendentes até aplicarConjuntos receber o comprovante de cada conjunto.
+  it.todo('grava uma aposta por conjunto que tem comprovante, na ordem escolhida');
+  it.todo('reaplicar substitui as apostas, não acumula');
+  it.todo('basta a data ou o horário para o conjunto virar aposta');
 
   it('uma aplicação recusada por repetidos não mexe nas apostas que já existiam', async () => {
     const bolaoId = await bolaoComDuasApostas();
     const antes = await apostasDoBolao(bolaoId);
-    const r = await criarConjunto({ nome: 'R', jogos: [C], comprovante_numero: '333' });
-    const u = await criarConjunto({ nome: 'U', jogos: [C], comprovante_numero: '444' });
+    const r = await criarConjunto({ nome: 'R', jogos: [C] });
+    const u = await criarConjunto({ nome: 'U', jogos: [C] });
 
     const res = await aplicarConjuntos(env, req({ conjunto_ids: [r, u] }), bolaoId);
 
@@ -324,18 +310,6 @@ describe('POST /api/boloes/:id/jogos/conjuntos', () => {
     expect(await jogosDoBolao(bolaoId)).toEqual([C]);
   });
 
-  it('basta a data ou o horário para o conjunto virar aposta', async () => {
-    const bolaoId = await criarBolao({ loteria: 'quina' });
-    const d = await criarConjunto({ nome: 'D', jogos: [A], comprovante_data: '2026-12-14' });
-    const h = await criarConjunto({ nome: 'H', jogos: [B], comprovante_horario: '19:30' });
-
-    await aplicarConjuntos(env, req({ conjunto_ids: [d, h] }), bolaoId);
-
-    const apostas = await apostasDoBolao(bolaoId);
-    expect(apostas.map(a => [a.comprovante_numero, a.comprovante_data, a.comprovante_horario]))
-      .toEqual([[null, '2026-12-14', null], [null, null, '19:30']]);
-  });
-
   it('conjunto sem comprovante nenhum não gera aposta', async () => {
     const bolaoId = await criarBolao({ loteria: 'quina' });
     const p = await criarConjunto({ nome: 'P', jogos: [A] });
@@ -345,9 +319,10 @@ describe('POST /api/boloes/:id/jogos/conjuntos', () => {
 
   async function bolaoComDuasApostas() {
     const bolaoId = await criarBolao({ loteria: 'quina' });
-    const p = await criarConjunto({ nome: 'P', jogos: [A], comprovante_numero: '111' });
-    const s = await criarConjunto({ nome: 'S', jogos: [B], comprovante_numero: '222' });
+    const p = await criarConjunto({ nome: 'P', jogos: [A] });
+    const s = await criarConjunto({ nome: 'S', jogos: [B] });
     await aplicarConjuntos(env, req({ conjunto_ids: [p, s] }), bolaoId);
+    await registrarApostas(bolaoId, [{ numero: '111' }, { numero: '222' }]);
     expect(await apostasDoBolao(bolaoId)).toHaveLength(2);
     return bolaoId;
   }
@@ -416,14 +391,18 @@ describe('aplicar conjuntos não vaza nada para a página pública', () => {
     const nomeUm = 'Conjunto-sentinela-aaa111-um';
     const nomeDois = 'Conjunto-sentinela-bbb222-dois';
     const idUm = await criarConjunto({
-      nome: nomeUm, jogos: [A], tipo: 'FECHAMENTO', comprovante_numero: '111',
+      nome: nomeUm, jogos: [A], tipo: 'FECHAMENTO',
     });
     const idDois = await criarConjunto({
-      nome: nomeDois, jogos: [B], tipo: 'SURPRESINHA', comprovante_numero: '222',
+      nome: nomeDois, jogos: [B], tipo: 'SURPRESINHA',
     });
 
     const aplicada = await aplicarConjuntos(env, req({ conjunto_ids: [idUm, idDois] }), bolaoId);
     expect(aplicada.status).toBe(200);
+    // Com o id de origem gravado, as negativas sobre os ids têm o que vazar.
+    await registrarApostas(bolaoId, [
+      { numero: '111', conjuntoId: idUm }, { numero: '222', conjuntoId: idDois },
+    ]);
 
     // Sem participante no bolão, as negativas sobre ele não provariam nada.
     const telefone = '5584900000001';

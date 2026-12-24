@@ -3,21 +3,6 @@ import { describe, expect, it } from 'vitest';
 import { criarBolao, newId, nowIso } from './fixtures.js';
 
 describe('migrações 0011-0013 — conjunto como aposta', () => {
-  it('guarda o comprovante no conjunto', async () => {
-    const id = newId();
-    await env.DB.prepare(`
-      INSERT INTO conjuntos_jogos (id, nome, loteria, estrategia_tipo, criado_em,
-                                   comprovante_numero, comprovante_data, comprovante_horario)
-      VALUES (?,?,?,?,?,?,?,?)
-    `).bind(id, 'Com comprovante', 'quina', 'SIMPLES', nowIso(),
-      '1234567890', '2026-12-14', '19:32').run();
-
-    const row = await env.DB.prepare(`SELECT * FROM conjuntos_jogos WHERE id=?`).bind(id).first();
-    expect(row.comprovante_numero).toBe('1234567890');
-    expect(row.comprovante_data).toBe('2026-12-14');
-    expect(row.comprovante_horario).toBe('19:32');
-  });
-
   it('aceita TERCEIROS nas duas tabelas', async () => {
     const id = newId();
     await env.DB.prepare(`
@@ -114,7 +99,9 @@ describe('migrações 0011-0013 — conjunto como aposta', () => {
     await applyD1Migrations(env.DB, todas.slice(corte));
 
     const row = await env.DB.prepare(`SELECT * FROM conjuntos_jogos WHERE id=?`).bind(id).first();
-    expect(row).toEqual(conjunto);
+    // A 0014, também reaplicada aqui, remove o comprovante do conjunto.
+    const { comprovante_numero, comprovante_data, comprovante_horario, ...esperado } = conjunto;
+    expect(row).toEqual(esperado);
 
     const est = await env.DB.prepare(`SELECT * FROM bolao_estrategias WHERE bolao_id=?`).bind(bolaoId).first();
     expect(est).toEqual(estrategia);

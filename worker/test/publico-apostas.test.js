@@ -12,28 +12,35 @@ function req(body, { method = 'POST', url = 'http://t/' } = {}) {
   });
 }
 
-async function criarConjunto({ nome, jogos, loteria = 'quina', tipo = 'SIMPLES',
-  comprovante_numero = null, comprovante_data = null, comprovante_horario = null }) {
+async function criarConjunto({ nome, jogos, loteria = 'quina', tipo = 'SIMPLES' }) {
   const res = await conjuntos.criar(env, req({
     nome, loteria, jogos, estrategia: { tipo },
-    comprovante_numero, comprovante_data, comprovante_horario,
   }, { url: 'http://t/api/conjuntos' }));
   const { conjunto } = await res.json();
   return conjunto.id;
 }
 
+async function inserirAposta(bolaoId, {
+  ordem, numero = null, data = null, horario = null, conjuntoId = null,
+}) {
+  await env.DB.prepare(`
+    INSERT INTO bolao_apostas (id, bolao_id, ordem, conjunto_id, comprovante_numero,
+                               comprovante_data, comprovante_horario, criado_em)
+    VALUES (?,?,?,?,?,?,?,?)
+  `).bind(crypto.randomUUID(), bolaoId, ordem, conjuntoId, numero, data, horario,
+    new Date().toISOString()).run();
+}
+
 const A = [1, 2, 3, 4, 5];
-const B = [10, 20, 30, 40, 50];
 
 describe('GET /api/public/boloes/:codigo — apostas registradas', () => {
-  it('devolve os comprovantes dos conjuntos aplicados', async () => {
+  it('devolve os comprovantes das apostas registradas', async () => {
     const bolaoId = await criarBolao({ loteria: 'quina' });
     // criarBolao nao tem parametro `codigo`: a coluna e preenchida por UPDATE,
     // como ja fazem os testes existentes (conjuntos-aplicar.test.js).
     await env.DB.prepare(`UPDATE boloes SET codigo=? WHERE id=?`).bind('QN-88880010', bolaoId).run();
-    const p = await criarConjunto({ nome: 'P', jogos: [A], comprovante_numero: '111', comprovante_data: '2026-12-14', comprovante_horario: '19:32' });
-    const s = await criarConjunto({ nome: 'S', jogos: [B], comprovante_numero: '222' });
-    await aplicarConjuntos(env, req({ conjunto_ids: [p, s] }), bolaoId);
+    await inserirAposta(bolaoId, { ordem: 1, numero: '111', data: '2026-12-14', horario: '19:32' });
+    await inserirAposta(bolaoId, { ordem: 2, numero: '222' });
 
     const { apostas } = await (await detailPublico(env, 'QN-88880010')).json();
     expect(apostas).toHaveLength(2);
@@ -45,15 +52,11 @@ describe('GET /api/public/boloes/:codigo — apostas registradas', () => {
   it('as apostas saem por ordem, não por inserção, data ou número', async () => {
     const bolaoId = await criarBolao({ loteria: 'quina' });
     await env.DB.prepare(`UPDATE boloes SET codigo=? WHERE id=?`).bind('QN-88880013', bolaoId).run();
-    const inserir = (ordem, numero, data) => env.DB.prepare(`
-      INSERT INTO bolao_apostas (id, bolao_id, ordem, comprovante_numero, comprovante_data, criado_em)
-      VALUES (?,?,?,?,?,?)
-    `).bind(crypto.randomUUID(), bolaoId, ordem, numero, data, new Date().toISOString()).run();
     // Número e data sobem e descem no meio da sequência: nenhuma ordenação por
     // eles, crescente ou decrescente, reproduz a ordem de escolha.
-    await inserir(3, '999', '2026-12-14');
-    await inserir(1, '555', '2026-12-07');
-    await inserir(2, '111', '2026-12-01');
+    await inserirAposta(bolaoId, { ordem: 3, numero: '999', data: '2026-12-14' });
+    await inserirAposta(bolaoId, { ordem: 1, numero: '555', data: '2026-12-07' });
+    await inserirAposta(bolaoId, { ordem: 2, numero: '111', data: '2026-12-01' });
 
     const { apostas } = await (await detailPublico(env, 'QN-88880013')).json();
     expect(apostas.map(a => a.comprovante_numero)).toEqual(['555', '111', '999']);
@@ -78,8 +81,9 @@ describe('GET /api/public/boloes/:codigo — apostas registradas', () => {
     // criarBolao nao tem parametro `codigo`: a coluna e preenchida por UPDATE,
     // como ja fazem os testes existentes (conjuntos-aplicar.test.js).
     await env.DB.prepare(`UPDATE boloes SET codigo=? WHERE id=?`).bind('QN-88880012', bolaoId).run();
-    const p = await criarConjunto({ nome: 'NOME-SENTINELA', jogos: [A], comprovante_numero: '111' });
+    const p = await criarConjunto({ nome: 'NOME-SENTINELA', jogos: [A] });
     await aplicarConjuntos(env, req({ conjunto_ids: [p] }), bolaoId);
+    await inserirAposta(bolaoId, { ordem: 1, numero: '111', conjuntoId: p });
 
     const texto = await (await detailPublico(env, 'QN-88880012')).text();
     expect(texto).not.toContain('NOME-SENTINELA');
@@ -97,8 +101,7 @@ describe('GET /api/boloes/:id — apostas registradas', () => {
     const bolaoId = await criarBolao({ loteria: 'quina' });
     expect((await (await detail(env, bolaoId)).json()).apostas).toEqual([]);
 
-    const p = await criarConjunto({ nome: 'ADM', jogos: [A], comprovante_numero: '111' });
-    await aplicarConjuntos(env, req({ conjunto_ids: [p] }), bolaoId);
+    await inserirAposta(bolaoId, { ordem: 1, numero: '111' });
     expect((await (await detail(env, bolaoId)).json()).apostas).toEqual([
       { comprovante_numero: '111', comprovante_data: null, comprovante_horario: null },
     ]);

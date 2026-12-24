@@ -19,8 +19,9 @@ function lerFormatado(body, campo, formato, exemplo) {
   return valor;
 }
 
-// Os três campos do comprovante, aparados e validados. Mesma leitura para o
-// conjunto e para o comprovante legado de putEstrategia.
+// Os três campos do comprovante, aparados e validados. O conjunto não guarda
+// comprovante (ele é reaproveitado em vários concursos): quem usa esta leitura
+// é o comprovante legado de putEstrategia.
 export function lerComprovante(body) {
   return {
     comprovanteNumero: String(body.comprovante_numero || '').trim() || null,
@@ -66,9 +67,6 @@ function lerCorpo(body) {
     dezenasBase,
     descricao: estrategia.descricao || null,
     observacao: body.observacao || null,
-    // Na raiz do conjunto, não dentro de `estrategia`: o comprovante não é
-    // estratégia, é a prova de que esta aposta foi registrada na lotérica.
-    ...lerComprovante(body),
     jogos: jogosInput.map(dezenas => dezenas.map(Number)),
     duplicados,
   };
@@ -134,12 +132,10 @@ export async function criar(env, request) {
     await env.DB.batch([
       env.DB.prepare(`
         INSERT INTO conjuntos_jogos (id, nome, loteria, estrategia_tipo, estrategia_dezenas_base,
-                                     estrategia_descricao, observacao, comprovante_numero,
-                                     comprovante_data, comprovante_horario, criado_em)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?)
+                                     estrategia_descricao, observacao, criado_em)
+        VALUES (?,?,?,?,?,?,?,?)
       `).bind(id, dados.nome, dados.loteria, dados.tipo, dados.dezenasBase,
-        dados.descricao, dados.observacao, dados.comprovanteNumero,
-        dados.comprovanteData, dados.comprovanteHorario, agora),
+        dados.descricao, dados.observacao, agora),
       ...statementsItens(env, id, plano.jogos, agora),
     ]);
   } catch (err) {
@@ -171,12 +167,10 @@ export async function atualizar(env, request, id) {
       env.DB.prepare(`
         UPDATE conjuntos_jogos
         SET nome=?, loteria=?, estrategia_tipo=?, estrategia_dezenas_base=?,
-            estrategia_descricao=?, observacao=?, comprovante_numero=?,
-            comprovante_data=?, comprovante_horario=?, atualizado_em=?
+            estrategia_descricao=?, observacao=?, atualizado_em=?
         WHERE id=?
       `).bind(dados.nome, dados.loteria, dados.tipo, dados.dezenasBase,
-        dados.descricao, dados.observacao, dados.comprovanteNumero,
-        dados.comprovanteData, dados.comprovanteHorario, agora, id),
+        dados.descricao, dados.observacao, agora, id),
       env.DB.prepare(`DELETE FROM conjunto_jogos_itens WHERE conjunto_id=?`).bind(id),
       ...statementsItens(env, id, plano.jogos, agora),
     ]);
@@ -243,9 +237,6 @@ export async function lerConjuntos(env, ids) {
       estrategia_tipo: l.estrategia_tipo,
       estrategia_dezenas_base: l.estrategia_dezenas_base ? JSON.parse(l.estrategia_dezenas_base) : null,
       estrategia_descricao: l.estrategia_descricao,
-      comprovante_numero: l.comprovante_numero,
-      comprovante_data: l.comprovante_data,
-      comprovante_horario: l.comprovante_horario,
       jogos: jogosPorId.get(l.id) || [],
     }));
 }
