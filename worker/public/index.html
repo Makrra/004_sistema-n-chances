@@ -441,7 +441,7 @@ select.form-control option { background: var(--bg); }
       <textarea class="form-control" id="nb-jogos-descricao" rows="3" placeholder="Ex:&#10;10 jogos de 15 números&#10;3 jogos de 16 números"></textarea>
     </div>
     <div class="form-group">
-      <label class="form-label">Conjuntos de jogos (opcional — marque um ou mais)</label>
+      <label class="form-label">Conjuntos de jogos (opcional — busque e adicione um por vez)</label>
       <div id="nb-conjuntos"></div>
     </div>
     <div class="form-group">
@@ -1365,6 +1365,15 @@ async function criarBolao() {
   if (!concurso) { toast('Informe o número do concurso', true); return; }
   if (!data) { toast('Informe a data do sorteio', true); return; }
   if (cotasReservadas > cotas) { toast('Cotas reservadas não podem ser maiores que o nº de cotas', true); return; }
+
+  // Conjuntos conferidos ANTES de criar o bolão: cancelar o aviso não grava
+  // nada, nem o bolão.
+  const conjuntosEscolhidosNb = conjuntosEscolhidos('nb');
+  const erroComprovantes = erroComprovantesConjuntos(conjuntosEscolhidosNb);
+  if (erroComprovantes) { toast(erroComprovantes, true); return; }
+  const avisoConjuntos = avisoAplicarConjuntos(conjuntosEscolhidosNb, false);
+  if (avisoConjuntos && !confirm(avisoConjuntos)) return;
+
   const { data: novoBolao, error } = await api.post('/boloes', {
     loteria, tipo_sorteio: tipoSorteio,
     nome: tipoSorteio === 'especial' ? (nomeEspecial || null) : null,
@@ -1381,9 +1390,8 @@ async function criarBolao() {
   closeModal('modal-novo-bolao');
   if (replicarOrigemId) await copiarJogosEstrategia(replicarOrigemId, novoBolao.id);
   replicarOrigemId = null;
-  // Aplica depois da réplica: se houver conjunto marcado, ele substitui tudo.
-  const idsConjuntos = conjuntosEscolhidos('nb');
-  if (idsConjuntos.length) await aplicarConjuntosAoBolao(novoBolao.id, idsConjuntos);
+  // Aplica depois da réplica: se houver conjunto adicionado, ele substitui tudo.
+  if (conjuntosEscolhidosNb.length) await aplicarConjuntosAoBolao(novoBolao.id, conjuntosEscolhidosNb);
   loadBoloes();
   // limpar form
   ['nb-concurso','nb-data','nb-valor','nb-meia-cota','nb-custo','nb-premio-estimado','nb-premio-estimado-valor','nb-jogos-descricao','nb-obs','nb-nome-especial'].forEach(id => document.getElementById(id).value = '');
@@ -3278,14 +3286,18 @@ async function inserirDeConjunto(bolaoId) {
   );
   if (resposta == null) return;
 
-  const ids = resposta.split(/[\s,;]+/).filter(Boolean)
-    .map(n => disponiveis[parseInt(n, 10) - 1]?.id).filter(Boolean);
-  if (!ids.length) { toast('Nenhum conjunto reconhecido.', true); return; }
+  // O endpoint espera apostas, não ids: aqui não há onde digitar comprovante, e
+  // os três campos são opcionais — vão nulos, e o aviso diz quantas apostas
+  // ficam sem prova.
+  const escolhidos = resposta.split(/[\s,;]+/).filter(Boolean)
+    .map(n => disponiveis[parseInt(n, 10) - 1]?.id).filter(Boolean)
+    .map(id => ({ id, comprovante_numero: null, comprovante_data: null, comprovante_horario: null }));
+  if (!escolhidos.length) { toast('Nenhum conjunto reconhecido.', true); return; }
 
-  const aviso = avisoAplicarConjuntos(ids.map(id => disponiveis.find(c => c.id === id)));
+  const aviso = avisoAplicarConjuntos(escolhidos);
   if (aviso && !confirm(aviso)) return;
 
-  if (await aplicarConjuntosAoBolao(bolaoId, ids, 'jogos')) {
+  if (await aplicarConjuntosAoBolao(bolaoId, escolhidos, 'jogos')) {
     // Reabre o modal para mostrar os jogos que acabaram de ser gravados (e
     // recarregar as apostas registradas), em vez do que havia antes.
     closeModal('modal-jogos');
@@ -3295,18 +3307,26 @@ async function inserirDeConjunto(bolaoId) {
 
 // O que aplicar os conjuntos escolhidos vai destruir no bolão aberto: os jogos
 // e os comprovantes de aposta. Devolve null quando não há nada a perder.
-function avisoAplicarConjuntos(escolhidos) {
-  const jaTemJogos = document.getElementById('jg-jogos-textarea').value
+// `bolaoAberto` distingue os dois fluxos: do modal 🎱 Jogos há um bolão na tela,
+// com jogos e comprovantes a perder; da criação não há nada a destruir, e o
+// único aviso possível é o de aposta sem prova.
+function avisoAplicarConjuntos(escolhidos, bolaoAberto = true) {
+  const alvo = bolaoAberto ? jgBolao : null;
+  const textarea = document.getElementById('jg-jogos-textarea');
+  const jaTemJogos = !!alvo && !!textarea && textarea.value
     .split('\n').some(linha => linha.trim() !== '');
-  const atuais = jgBolao.apostas.length || (jgBolao.comprovanteLegado ? 1 : 0);
-  const incerto = !atuais && jgBolao.comprovanteIncerto;
-  if (!jaTemJogos && !atuais && !incerto) return null;
+  const atuais = alvo ? (alvo.apostas.length || (alvo.comprovanteLegado ? 1 : 0)) : 0;
+  const incerto = !!alvo && !atuais && alvo.comprovanteIncerto;
 
   // Mesma regra do servidor: cada conjunto escolhido com algum dos três campos
   // vira um comprovante.
   const novos = escolhidos.filter(c =>
     c.comprovante_numero || c.comprovante_data || c.comprovante_horario).length;
+  const semProva = escolhidos.length - novos;
+  if (!jaTemJogos && !atuais && !incerto && !semProva) return null;
 
+  // Um `confirm` só: os três avisos (jogos substituídos, comprovantes perdidos e
+  // apostas sem prova) empilhados viram três caixas que ninguém lê.
   const partes = [];
   if (jaTemJogos) partes.push('Este bolão já tem jogos. Inserir de um conjunto SUBSTITUI todos eles.');
   if (atuais) {
@@ -3316,7 +3336,12 @@ function avisoAplicarConjuntos(escolhidos) {
     partes.push('Não foi possível verificar se este bolão tem comprovante de aposta. ' +
       `Se tiver, ele sai da página pública. O bolão passará a ter ${novos}.`);
   }
-  if (!novos) partes.push('ATENÇÃO: a página pública fica SEM PROVA de aposta.');
+  if (!novos && escolhidos.length) {
+    partes.push('ATENÇÃO: a página pública fica SEM PROVA de aposta: ' +
+      `${semProva} aposta(s) sem comprovante.`);
+  } else if (semProva) {
+    partes.push(`${semProva} de ${escolhidos.length} aposta(s) ficarão sem comprovante na página pública.`);
+  }
   partes.push('Continuar?');
   return partes.join('\n\n');
 }
@@ -3366,40 +3391,140 @@ async function salvarJogosComoConjunto() {
 
 // --- Seletor de conjuntos no modal de novo bolão ---
 
-// A ordem de marcação é a ordem em que os jogos entram no bolão, então é
-// guardada à parte: a ordem do DOM não diz em que sequência o organizador
-// marcou as caixas.
-const ordemConjuntosMarcados = { nb: [] };
+// A ordem de adição é a ordem em que os jogos entram no bolão, então é guardada
+// à parte: a ordem do DOM não diz em que sequência o organizador adicionou os
+// conjuntos. Cada item é uma APOSTA — `{ id, comprovante_* }` — e o mesmo
+// conjunto pode aparecer duas vezes (duas apostas das mesmas dezenas, em
+// momentos diferentes), por isso a chave do item é a posição, nunca o id.
+const conjuntosAdicionados = { nb: [] };
+
+function conjuntosDisponiveis(prefixo = 'nb') {
+  const loteria = document.getElementById(`${prefixo}-loteria`)?.value;
+  // Os conjuntos da loteria do bolão, e só eles: o servidor recusa os outros
+  // com um 400 que a tela não teria como explicar.
+  return conjuntosCache.filter(c => c.loteria === loteria && !c.arquivado_em);
+}
 
 function atualizarSeletorConjuntos(prefixo = 'nb') {
   const alvo = document.getElementById(`${prefixo}-conjuntos`);
   if (!alvo) return;
-  const loteria = document.getElementById(`${prefixo}-loteria`).value;
-  ordemConjuntosMarcados[prefixo] = [];
+  // Trocar a loteria esvazia busca e adicionados: eles deixaram de ser
+  // elegíveis. Reconstruir o bloco inteiro já zera o campo de busca.
+  conjuntosAdicionados[prefixo] = [];
 
-  const disponiveis = conjuntosCache.filter(c => c.loteria === loteria && !c.arquivado_em);
-  if (!disponiveis.length) {
+  if (!conjuntosDisponiveis(prefixo).length) {
     alvo.innerHTML = '<div class="card-sub">Nenhum conjunto salvo para essa loteria.</div>';
     return;
   }
-  alvo.innerHTML = disponiveis.map(c => `
-    <label style="display:flex;gap:8px;align-items:center;padding:4px 0">
-      <input type="checkbox" value="${escapeHtmlAdmin(c.id)}" data-prefixo="${prefixo}" onchange="marcarConjunto(this)">
-      <span>${escapeHtmlAdmin(c.nome)} — ${c.total_jogos} jogo(s)</span>
-    </label>
-  `).join('');
+  alvo.innerHTML = `
+    <input class="form-control" id="${prefixo}-conj-busca" placeholder="Buscar conjunto pelo nome"
+           oninput="filtrarConjuntos('${prefixo}')">
+    <div style="display:flex;gap:8px;align-items:flex-start;margin-top:6px">
+      <select class="form-control" id="${prefixo}-conj-opcoes" size="5"
+              style="flex:1;max-height:140px;overflow-y:auto"
+              ondblclick="adicionarConjunto('${prefixo}')"></select>
+      <button type="button" class="btn btn-sm" style="background:var(--accent2);color:var(--info)"
+              onclick="adicionarConjunto('${prefixo}')">Adicionar</button>
+    </div>
+    <div id="${prefixo}-conj-lista" style="margin-top:8px"></div>
+  `;
+  filtrarConjuntos(prefixo);
+  renderConjuntosAdicionados(prefixo);
 }
 
-function marcarConjunto(input) {
-  const prefixo = input.dataset.prefixo;
-  const lista = ordemConjuntosMarcados[prefixo] ||= [];
-  const i = lista.indexOf(input.value);
-  if (input.checked && i === -1) lista.push(input.value);
-  if (!input.checked && i !== -1) lista.splice(i, 1);
+function filtrarConjuntos(prefixo = 'nb') {
+  const select = document.getElementById(`${prefixo}-conj-opcoes`);
+  if (!select) return;
+  const termo = (document.getElementById(`${prefixo}-conj-busca`)?.value || '').trim().toLowerCase();
+  const casam = conjuntosDisponiveis(prefixo)
+    .filter(c => !termo || c.nome.toLowerCase().includes(termo));
+  select.innerHTML = casam.length
+    ? casam.map(c => `<option value="${escapeHtmlAdmin(c.id)}">${escapeHtmlAdmin(c.nome)} — ${c.total_jogos} jogo(s)</option>`).join('')
+    : '<option disabled>Nenhum conjunto com esse nome.</option>';
+  if (casam.length) select.selectedIndex = 0;
 }
 
+function adicionarConjunto(prefixo = 'nb') {
+  const select = document.getElementById(`${prefixo}-conj-opcoes`);
+  const id = select?.value;
+  if (!id) { toast('Escolha um conjunto na lista.', true); return; }
+  (conjuntosAdicionados[prefixo] ||= []).push({
+    id, comprovante_numero: '', comprovante_data: '', comprovante_horario: '',
+  });
+  renderConjuntosAdicionados(prefixo);
+}
+
+function removerConjuntoAdicionado(prefixo, posicao) {
+  (conjuntosAdicionados[prefixo] || []).splice(posicao, 1);
+  renderConjuntosAdicionados(prefixo);
+}
+
+// Só grava o que foi digitado: não re-renderiza a lista, senão o campo perderia
+// o foco a cada tecla.
+function editarComprovanteConjunto(prefixo, posicao, campo, valor) {
+  const item = (conjuntosAdicionados[prefixo] || [])[posicao];
+  if (item) item[campo] = valor;
+}
+
+function renderConjuntosAdicionados(prefixo = 'nb') {
+  const alvo = document.getElementById(`${prefixo}-conj-lista`);
+  if (!alvo) return;
+  const lista = conjuntosAdicionados[prefixo] || [];
+  if (!lista.length) {
+    alvo.innerHTML = '<div class="card-sub">Nenhum conjunto adicionado.</div>';
+    return;
+  }
+  const campo = (posicao, nome, valor, placeholder) =>
+    `<input class="form-control" style="font-size:.75rem;padding:4px 6px" placeholder="${placeholder}"
+            value="${escapeHtmlAdmin(valor || '')}"
+            oninput="editarComprovanteConjunto('${prefixo}', ${posicao}, '${nome}', this.value)">`;
+  // O nome vem do banco: escapar sempre.
+  alvo.innerHTML = lista.map((item, i) => {
+    const c = conjuntosCache.find(x => x.id === item.id);
+    return `
+      <div style="border:1px solid var(--border);border-radius:8px;padding:8px;margin-bottom:6px">
+        <div style="display:flex;gap:8px;align-items:center;justify-content:space-between">
+          <div><strong>${i + 1}.</strong> ${escapeHtmlAdmin(c?.nome || '(conjunto removido)')} — ${c?.total_jogos ?? '?'} jogo(s)</div>
+          <button type="button" class="btn btn-sm" style="background:var(--border);color:var(--muted)"
+                  onclick="removerConjuntoAdicionado('${prefixo}', ${i})">Remover</button>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-top:6px">
+          ${campo(i, 'comprovante_numero', item.comprovante_numero, 'Nº do comprovante')}
+          ${campo(i, 'comprovante_data', item.comprovante_data, 'AAAA-MM-DD')}
+          ${campo(i, 'comprovante_horario', item.comprovante_horario, 'HH:MM')}
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+// As chaves são exatamente as que o endpoint espera (e as que
+// `avisoAplicarConjuntos` conta): `id` + os três `comprovante_*`.
 function conjuntosEscolhidos(prefixo = 'nb') {
-  return [...(ordemConjuntosMarcados[prefixo] || [])];
+  return (conjuntosAdicionados[prefixo] || []).map(item => ({
+    id: item.id,
+    comprovante_numero: (item.comprovante_numero || '').trim() || null,
+    comprovante_data: (item.comprovante_data || '').trim() || null,
+    comprovante_horario: (item.comprovante_horario || '').trim() || null,
+  }));
+}
+
+// O servidor valida o formato mas não diz QUAL conjunto falhou — e podem ser até
+// 20. Então a conferência acontece aqui, apontando nome e posição. Devolve null
+// quando está tudo certo.
+function erroComprovantesConjuntos(escolhidos) {
+  const problemas = [];
+  escolhidos.forEach((item, i) => {
+    const nome = conjuntosCache.find(x => x.id === item.id)?.nome || 'conjunto';
+    const rotulo = `${i + 1}. "${nome}"`;
+    if (item.comprovante_data && !/^\d{4}-\d{2}-\d{2}$/.test(item.comprovante_data)) {
+      problemas.push(`${rotulo}: comprovante_data deve estar no formato AAAA-MM-DD.`);
+    }
+    if (item.comprovante_horario && !/^\d{2}:\d{2}$/.test(item.comprovante_horario)) {
+      problemas.push(`${rotulo}: comprovante_horario deve estar no formato HH:MM.`);
+    }
+  });
+  return problemas.length ? problemas.join(' ') : null;
 }
 
 async function prepararSeletorConjuntos(prefixo = 'nb') {
@@ -3414,10 +3539,13 @@ async function prepararSeletorConjuntos(prefixo = 'nb') {
 // `origem` muda só a mensagem de falha: vindo da criação, o formulário já foi
 // limpo e é preciso dizer onde refazer; vindo do modal 🎱 Jogos, o organizador
 // já está exatamente onde refazer e os jogos dele continuam intactos.
-async function aplicarConjuntosAoBolao(bolaoId, ids, origem = 'criacao') {
-  if (!ids.length) return true;
+async function aplicarConjuntosAoBolao(bolaoId, conjuntos, origem = 'criacao') {
+  if (!conjuntos.length) return true;
 
-  let res = await api.post(`/boloes/${bolaoId}/jogos/conjuntos`, { conjunto_ids: ids });
+  // A MESMA lista nas duas chamadas, montada uma vez só: se o reenvio perdesse
+  // os comprovantes, as apostas seriam gravadas sem prova em silêncio.
+  const corpo = { conjuntos };
+  let res = await api.post(`/boloes/${bolaoId}/jogos/conjuntos`, corpo);
   if (res.error?.status === 409 && res.error.body?.duplicados) {
     const dups = res.error.body.duplicados;
     const lista = dups
@@ -3428,7 +3556,7 @@ async function aplicarConjuntosAoBolao(bolaoId, ids, origem = 'criacao') {
       `OK remove os repetidos. Cancelar mantém todos como estão.`
     );
     res = await api.post(`/boloes/${bolaoId}/jogos/conjuntos`, {
-      conjunto_ids: ids, duplicados: remover ? 'remover' : 'manter',
+      ...corpo, duplicados: remover ? 'remover' : 'manter',
     });
   }
   if (res.error) {
