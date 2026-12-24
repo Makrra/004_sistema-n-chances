@@ -233,7 +233,7 @@ function aplicarTemaLoteria(loteria) {
 }
 const STATUS_LABEL = { ABERTO: 'Aberto', FECHADO: 'Fechado', SORTEADO: 'Sorteado' };
 const STATUS_BADGE_CLASS = { ABERTO: 'badge-aberto', FECHADO: 'badge-fechado', SORTEADO: 'badge-sorteado' };
-const TIPO_ESTRATEGIA_LABEL = { SIMPLES: 'Jogos avulsos', SURPRESINHA: 'Surpresinha', DESDOBRAMENTO: 'Desdobramento', FECHAMENTO: 'Fechamento' };
+const TIPO_ESTRATEGIA_LABEL = { SIMPLES: 'Jogos avulsos', SURPRESINHA: 'Surpresinha', DESDOBRAMENTO: 'Desdobramento', FECHAMENTO: 'Fechamento', TERCEIROS: 'Bolão de terceiros' };
 const TIPO_SORTEIO_LABEL = {
   acumulado: 'ACUMULADA', simples: 'SIMPLES', surpresinha: 'SURPRESINHA',
   teimosinha: 'TEIMOSINHA', especial: 'ESPECIAL',
@@ -404,7 +404,7 @@ async function carregarDetalhe(codigo) {
   document.getElementById('header-subtitle').textContent = codigo;
   const app = document.getElementById('app');
   try {
-    const { bolao, estrategia, jogos, resultado } = await apiGet('/api/public/boloes/' + encodeURIComponent(codigo));
+    const { bolao, estrategia, jogos, resultado, apostas } = await apiGet('/api/public/boloes/' + encodeURIComponent(codigo));
     aplicarTemaLoteria(bolao.loteria);
     const back = '<a href="/jogos_e_resultado/" class="back">&larr; Todos os bolões</a>';
 
@@ -445,25 +445,42 @@ async function carregarDetalhe(codigo) {
       htmlResultado += '</div>';
     }
 
+    // Apostas registradas (um comprovante por linha, na ordem que veio da
+    // API). O comprovante único de bolao_estrategias é o legado: só aparece
+    // quando o bolão não tem nenhuma aposta.
+    const estiloComprovante = 'font-size:.72rem;color:var(--muted);margin-top:10px;padding-top:10px;border-top:1px solid var(--border)';
+    const destaque = texto => `<b style="color:var(--text)">${escapeHtml(texto)}</b>`;
+    let htmlComprovantes = '';
+    if (apostas.length) {
+      const linhas = apostas.map(a => {
+        const partes = [];
+        if (a.comprovante_numero) partes.push(`Comprovante nº ${destaque(a.comprovante_numero)}`);
+        if (a.comprovante_data) partes.push(destaque(fmtData(a.comprovante_data)));
+        if (a.comprovante_horario) partes.push(destaque(a.comprovante_horario));
+        return `<div style="margin-top:4px">${partes.join(' · ')}</div>`;
+      }).join('');
+      htmlComprovantes = `<div style="${estiloComprovante}"><div style="font-weight:700">Apostas registradas</div>${linhas}</div>`;
+    } else if (estrategia) {
+      const partes = [];
+      if (estrategia.comprovante_numero) partes.push(`Comprovante nº ${destaque(estrategia.comprovante_numero)}`);
+      if (estrategia.comprovante_data) partes.push(`Realizado em ${destaque(fmtData(estrategia.comprovante_data))}`);
+      if (estrategia.comprovante_horario) partes.push(`às ${destaque(estrategia.comprovante_horario)}`);
+      if (partes.length) htmlComprovantes = `<div style="${estiloComprovante}">${partes.join(' · ')}</div>`;
+    }
+
     let htmlEstrategia = '';
     if (estrategia) {
       htmlEstrategia = `<div class="section-title">Estratégia</div><div class="card">
-        <div style="font-weight:700;margin-bottom:6px">${TIPO_ESTRATEGIA_LABEL[estrategia.tipo] || estrategia.tipo}</div>
+        <div style="font-weight:700;margin-bottom:6px">${TIPO_ESTRATEGIA_LABEL[estrategia.tipo] || escapeHtml(estrategia.tipo)}</div>
         ${estrategia.dezenas_base && estrategia.dezenas_base.length ? `
           <div style="font-size:.75rem;color:var(--muted);margin-bottom:6px">Dezenas base:</div>
           <div class="bolas">${estrategia.dezenas_base.map(d => bolaHtml(d, bolao.loteria, false)).join('')}</div>
         ` : ''}
         ${estrategia.descricao ? `<div style="font-size:.82rem;margin-top:10px;color:var(--muted)">${escapeHtml(estrategia.descricao)}</div>` : ''}
-        ${(() => {
-          const partes = [];
-          if (estrategia.comprovante_numero) partes.push(`Comprovante nº <b style="color:var(--text)">${escapeHtml(estrategia.comprovante_numero)}</b>`);
-          if (estrategia.comprovante_data) partes.push(`Realizado em <b style="color:var(--text)">${fmtData(estrategia.comprovante_data)}</b>`);
-          if (estrategia.comprovante_horario) partes.push(`às <b style="color:var(--text)">${escapeHtml(estrategia.comprovante_horario)}</b>`);
-          return partes.length
-            ? `<div style="font-size:.72rem;color:var(--muted);margin-top:10px;padding-top:10px;border-top:1px solid var(--border)">${partes.join(' · ')}</div>`
-            : '';
-        })()}
+        ${htmlComprovantes}
       </div>`;
+    } else if (htmlComprovantes) {
+      htmlEstrategia = `<div class="section-title">Estratégia</div><div class="card">${htmlComprovantes}</div>`;
     }
 
     let htmlJogos = '<div class="section-title">Jogos</div>';

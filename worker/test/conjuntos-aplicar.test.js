@@ -385,8 +385,12 @@ describe('aplicar conjuntos não vaza nada para a página pública', () => {
 
     const nomeUm = 'Conjunto-sentinela-aaa111-um';
     const nomeDois = 'Conjunto-sentinela-bbb222-dois';
-    const idUm = await criarConjunto({ nome: nomeUm, jogos: [A], tipo: 'FECHAMENTO' });
-    const idDois = await criarConjunto({ nome: nomeDois, jogos: [B], tipo: 'SURPRESINHA' });
+    const idUm = await criarConjunto({
+      nome: nomeUm, jogos: [A], tipo: 'FECHAMENTO', comprovante_numero: '111',
+    });
+    const idDois = await criarConjunto({
+      nome: nomeDois, jogos: [B], tipo: 'SURPRESINHA', comprovante_numero: '222',
+    });
 
     const aplicada = await aplicarConjuntos(env, req({ conjunto_ids: [idUm, idDois] }), bolaoId);
     expect(aplicada.status).toBe(200);
@@ -403,6 +407,8 @@ describe('aplicar conjuntos não vaza nada para a página pública', () => {
     expect(corpo).toContain('"dezenas":[10,20,30,40,50]');
     expect(corpo).toContain('XYZ789');
     expect(corpo).toContain('quina');
+    // As apostas estão no corpo, então as negativas abaixo cobrem esse campo.
+    expect(JSON.parse(corpo).apostas.map(a => a.comprovante_numero)).toEqual(['111', '222']);
     // E nenhum nome nem id de conjunto chegou ao público.
     expect(corpo).not.toContain(nomeUm);
     expect(corpo).not.toContain(nomeDois);

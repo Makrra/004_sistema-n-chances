@@ -135,6 +135,17 @@ export function serializeEstrategia(row) {
   };
 }
 
+// Uma aposta registrada do bolão, para a página pública. Devolve SÓ os três
+// campos de comprovante: a tabela não guarda o conjunto de origem, e esta
+// função não inventa um — nome e id de conjunto nunca chegam ao público.
+export function serializeAposta(row) {
+  return {
+    comprovante_numero: row.comprovante_numero,
+    comprovante_data: row.comprovante_data,
+    comprovante_horario: row.comprovante_horario,
+  };
+}
+
 export function serializeJogo(row, dezenasSorteadas = null) {
   const dezenas = JSON.parse(row.dezenas);
   const out = { id: row.id, bolao_id: row.bolao_id, ordem: row.ordem, dezenas };
