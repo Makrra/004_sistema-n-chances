@@ -1192,6 +1192,18 @@ A Task 5 passou a responder 409 onde antes vinha 200. Dois chamadores existentes
 
 Cubra os dois no navegador, não só por leitura: replique um bolão que tenha jogos repetidos e confirme que o destino recebe todos eles.
 
+- [ ] **Step 4c: Validar o formato do comprovante no servidor**
+
+Passo de servidor dentro da ultima task de codigo, acrescentado na execucao. A falta de validacao de formato em `comprovante_data` e `comprovante_horario` (hoje `lerCorpo` so faz `trim`) ja apareceu como causa raiz de **tres** sintomas distintos:
+
+1. a pagina publica renderizava `undefined/undefined/...` para uma data fora de `AAAA-MM-DD` (contornado na Task 7, mostrando o texto cru);
+2. o campo `type="date"` do admin aparece **vazio** quando recebe um valor fora do formato;
+3. por consequencia do 2, abrir e salvar esse conjunto **apaga o comprovante em silencio** — perda de dado sem aviso.
+
+Os contornos tratam sintomas; a validacao trata a causa. Em `worker/src/routes/conjuntos.js`, dentro de `lerCorpo`, recuse com `ApiError(400, ...)` um `comprovante_data` que nao case com `^\d{4}-\d{2}-\d{2}$` e um `comprovante_horario` que nao case com `^\d{2}:\d{2}$`. Nulo e vazio continuam validos (sao a ausencia de comprovante). A mensagem diz qual campo e qual formato se espera.
+
+Testes em `worker/test/conjuntos-rotas.test.js`: data fora do formato -> 400; horario fora do formato -> 400; ambos nulos -> 2xx; ambos no formato -> 2xx. Confirme tambem que nenhum teste existente enviava valor fora do formato.
+
 - [ ] **Step 5: Caçar referências órfãs**
 
 Procure no arquivo inteiro por `jg-estrategia`, `jg-dezenas-base`, `jg-comprovante` e `salvarEstrategia`. Qualquer ocorrência remanescente é um `null` esperando acontecer — incluindo `replicarBolao` e `copiarJogosEstrategia`, que podem tocar esses campos.
