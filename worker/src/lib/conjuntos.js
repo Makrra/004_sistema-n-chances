@@ -14,6 +14,27 @@ export function chaveJogo(dezenas) {
   return normalizarDezenas(dezenas).join('-');
 }
 
+// Única definição de "jogo repetido" no sistema: usada pelo cadastro de jogos
+// de um bolão, pelo cadastro de um conjunto e pela aplicação de conjuntos a um
+// bolão. A chave é chaveJogo(dezenas) — a ordem digitada não importa.
+//
+// `linhas` guarda TODAS as ocorrências (1-based) para a mensagem poder dizer
+// "linhas 2 e 7"; `vezes` é a contagem, igual a linhas.length.
+export function detectarRepetidos(jogos) {
+  const porChave = new Map();
+  jogos.forEach((dezenas, i) => {
+    const chave = chaveJogo(dezenas);
+    const registro = porChave.get(chave);
+    if (registro) {
+      registro.vezes += 1;
+      registro.linhas.push(i + 1);
+    } else {
+      porChave.set(chave, { dezenas: normalizarDezenas(dezenas), vezes: 1, linhas: [i + 1] });
+    }
+  });
+  return [...porChave.values()].filter(r => r.vezes > 1);
+}
+
 function recusa(motivo, erro, duplicados = []) {
   return { ok: false, motivo, erro, jogos: null, estrategia: null, duplicados };
 }
@@ -77,18 +98,17 @@ export function planAplicarConjuntos({ loteriaBolao, conjuntos, duplicados = 'av
   // relatório de repetidos poder dizer de onde cada um veio.
   const sequencia = conjuntos.flatMap(c => c.jogos.map(dezenas => ({ dezenas, origem: c.nome })));
 
-  const porChave = new Map();
-  for (const item of sequencia) {
-    const chave = chaveJogo(item.dezenas);
-    const registro = porChave.get(chave);
-    if (registro) {
-      registro.vezes += 1;
-      if (!registro.conjuntos.includes(item.origem)) registro.conjuntos.push(item.origem);
-    } else {
-      porChave.set(chave, { dezenas: normalizarDezenas(item.dezenas), vezes: 1, conjuntos: [item.origem] });
+  // Reusa a detecção comum e acrescenta de onde cada repetido veio — `linhas`
+  // é a posição na sequência concatenada, que não quer dizer nada para quem
+  // escolheu conjuntos, então vira `conjuntos`.
+  const repetidos = detectarRepetidos(sequencia.map(item => item.dezenas)).map(r => {
+    const origens = [];
+    for (const linha of r.linhas) {
+      const origem = sequencia[linha - 1].origem;
+      if (!origens.includes(origem)) origens.push(origem);
     }
-  }
-  const repetidos = [...porChave.values()].filter(r => r.vezes > 1);
+    return { dezenas: r.dezenas, vezes: r.vezes, conjuntos: origens };
+  });
 
   if (duplicados === 'avisar' && repetidos.length) {
     return recusa('duplicados', null, repetidos);

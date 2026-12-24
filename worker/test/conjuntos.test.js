@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chaveJogo, normalizarDezenas, planAplicarConjuntos } from '../src/lib/conjuntos.js';
+import { chaveJogo, detectarRepetidos, normalizarDezenas, planAplicarConjuntos } from '../src/lib/conjuntos.js';
 
 // Conjuntos de quina (5 a 15 dezenas, faixa 1-80) para não brigar com a
 // validação por loteria nos casos que não são sobre isso.
@@ -210,5 +210,41 @@ describe('planAplicarConjuntos — estratégia', () => {
       conjuntos: [conjunto({ nome: 'A', jogos: [A] }), conjunto({ nome: 'B', jogos: [B] })],
     });
     expect(r.estrategia.descricao).toBeNull();
+  });
+});
+
+describe('detectarRepetidos', () => {
+  it('devolve vazio quando não há repetidos', () => {
+    expect(detectarRepetidos([[1, 2, 3, 4, 5], [10, 20, 30, 40, 50]])).toEqual([]);
+  });
+
+  it('ignora a ordem digitada — o jogo é o conjunto de dezenas', () => {
+    const r = detectarRepetidos([[1, 2, 3, 4, 5], [5, 4, 3, 2, 1]]);
+    expect(r).toHaveLength(1);
+    expect(r[0].dezenas).toEqual([1, 2, 3, 4, 5]);
+    expect(r[0].vezes).toBe(2);
+  });
+
+  it('reporta todas as linhas de cada repetição, 1-based', () => {
+    const r = detectarRepetidos([
+      [1, 2, 3, 4, 5],
+      [10, 20, 30, 40, 50],
+      [1, 2, 3, 4, 5],
+      [11, 22, 33, 44, 55],
+      [1, 2, 3, 4, 5],
+    ]);
+    expect(r).toHaveLength(1);
+    expect(r[0].linhas).toEqual([1, 3, 5]);
+    expect(r[0].vezes).toBe(3);
+  });
+
+  it('reporta mais de um jogo repetido', () => {
+    const r = detectarRepetidos([[1, 2, 3, 4, 5], [10, 20, 30, 40, 50], [1, 2, 3, 4, 5], [10, 20, 30, 40, 50]]);
+    expect(r).toHaveLength(2);
+    expect(r.map(x => x.linhas)).toEqual([[1, 3], [2, 4]]);
+  });
+
+  it('aceita lista vazia', () => {
+    expect(detectarRepetidos([])).toEqual([]);
   });
 });
