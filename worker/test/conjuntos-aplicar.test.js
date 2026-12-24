@@ -223,14 +223,14 @@ describe('POST /api/boloes/:id/jogos/conjuntos', () => {
   });
 
   it.each([
-    ['id que não é texto', { conjuntos: [{ id: 123 }] }],
-    ['item nulo', { conjuntos: [null] }],
-    ['item sem id', { conjuntos: [{ comprovante_numero: '111' }] }],
-    ['formato antigo, só com conjunto_ids', { conjunto_ids: ['abc'] }],
-  ])('recusa %s', async (_caso, corpo) => {
+    ['id que não é texto', { conjuntos: [{ id: 123 }] }, 'Identificador de conjunto inválido.'],
+    ['item nulo', { conjuntos: [null] }, 'Identificador de conjunto inválido.'],
+    ['item sem id', { conjuntos: [{ comprovante_numero: '111' }] }, 'Identificador de conjunto inválido.'],
+    ['formato antigo, só com conjunto_ids', { conjunto_ids: ['abc'] }, 'Escolha ao menos um conjunto de jogos.'],
+  ])('recusa %s', async (_caso, corpo, mensagem) => {
     const bolaoId = await criarBolao({ loteria: 'quina' });
     await expect(aplicarConjuntos(env, req(corpo), bolaoId))
-      .rejects.toMatchObject({ status: 400 });
+      .rejects.toMatchObject({ status: 400, message: mensagem });
   });
 
   // Sem esta validação, 'remove' (sem o R final) seria tratado como "mantém
