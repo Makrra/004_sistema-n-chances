@@ -136,7 +136,8 @@ O botão **🎲 Inserir de um conjunto** usa a mesma regra da criação do bolã
 2. Você digita os números na ordem desejada, separados por vírgula (ex.: `2,1`).
 3. Os jogos do bolão são **substituídos**. Se o bolão já tiver jogos, o sistema
    pede confirmação antes. Os comprovantes também são substituídos pelos dos
-   conjuntos escolhidos.
+   conjuntos escolhidos. **Essa confirmação fala só dos jogos, não dos
+   comprovantes**, e não aparece se o campo de jogos estiver vazio.
 4. Jogos repetidos abrem a pergunta da seção 4.
 5. Terminando, o modal reabre já com os jogos novos.
 
@@ -153,7 +154,9 @@ A tela avisa antes, dizendo quantos comprovantes saem. **Cancelar não grava
 nada.** Para ter os comprovantes de volta, aplique os conjuntos de novo.
 
 Aplicar conjuntos também remove o comprovante antigo, mesmo que os conjuntos
-escolhidos não tenham comprovante nenhum.
+escolhidos não tenham comprovante nenhum, e **hoje a tela não avisa sobre
+isso**. Antes de aplicar num bolão que já tem comprovante, confira se os
+conjuntos escolhidos têm os seus.
 
 Consequência: um bolão com jogos apenas digitados não tem comprovante para
 exibir. Se o grupo precisa da prova, cadastre a aposta como conjunto e aplique-o.
@@ -336,7 +339,8 @@ tudo, ou não entra nada.
 - **O comprovante atesta os jogos publicados.** `PUT /api/boloes/:id/jogos` e a
   aplicação de conjuntos apagam `bolao_apostas` e zeram os três campos
   `comprovante_*` de `bolao_estrategias` no mesmo `batch` em que trocam os
-  jogos. A confirmação na tela é cortesia; a garantia é o servidor.
+  jogos. A garantia é o servidor. Na tela, só **Salvar jogos** avisa que
+  comprovantes serão removidos; a aplicação de conjuntos não avisa.
 - **Legado.** A página pública mostra o comprovante de `bolao_estrategias`
   apenas quando `apostas` vem vazio.
 - **Privacidade.** Nenhum nome e nenhum id de conjunto pode chegar à página

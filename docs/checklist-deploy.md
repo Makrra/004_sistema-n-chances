@@ -94,23 +94,29 @@ npx wrangler d1 execute n-chances-db-staging --remote --env staging --command "S
 
 ### Se a migração falhar no meio
 
+> **As receitas desta seção nunca foram ensaiadas.** São procedimento de
+> emergência não testado: confira o resultado de cada passo e não confie nelas
+> mais do que no backup.
+
 **Não rode a migração de novo, não publique o Worker e não apague nenhuma
-tabela `_bkp` ou `_new`.** Se os jogos dos conjuntos sumiram, eles estão em
-`conjunto_jogos_itens_bkp` e voltam com
+tabela `_bkp` ou `_new`.** Antes de qualquer comando, veja quais tabelas
+existem (`SELECT name FROM sqlite_master WHERE type='table'`).
+
+**Janela em que a receita não se aplica: a parada entre o `DROP` e o `RENAME`.**
+Se `conjuntos_jogos` não existe (há `conjuntos_jogos_new` no lugar), o `INSERT`
+abaixo falha. O mesmo estado pode ocorrer com `bolao_estrategias`
+(existe só `bolao_estrategias_new`). Nesses casos, não tente consertar à mão:
+restaure o banco a partir do backup do D1 tirado logo antes de migrar (seção
+"Produção" acima; opções de restauração na seção 5). O que foi gravado depois
+do backup se perde e precisa ser refeito.
+
+**Fora dessa janela**, se `conjuntos_jogos` existe e os jogos dos conjuntos
+sumiram, eles estão em `conjunto_jogos_itens_bkp` e voltam com
 `INSERT OR IGNORE INTO conjunto_jogos_itens SELECT * FROM conjunto_jogos_itens_bkp;`
 
-Antes, veja quais tabelas existem
-(`SELECT name FROM sqlite_master WHERE type='table'`):
-
-- há `conjuntos_jogos_new` e **não** há `conjuntos_jogos`: renomeie primeiro
-  (`ALTER TABLE conjuntos_jogos_new RENAME TO conjuntos_jogos;`), ou o
-  `INSERT` acima falha;
-- há `bolao_estrategias_new` e **não** há `bolao_estrategias`: os dados estão
-  na `_new`; renomeie do mesmo jeito.
-
-Isso recupera os dados, mas deixa a migração incompleta e não registrada. Para
-voltar a um estado íntegro, prefira restaurar o banco (Time Travel ou o dump,
-seção 5) e investigar a falha em staging.
+Essa linha recupera os jogos, mas deixa a migração incompleta e não registrada.
+Para voltar a um estado íntegro, restaure o backup e investigue a falha em
+staging.
 
 ### Depois de publicar: cuidado com rollback
 
@@ -138,7 +144,7 @@ por trocas de jogos não voltam com o rollback.
 - [ ] Deploy: `npx wrangler deploy --env staging`
 - [ ] Testar em `https://staging.nchances.com.br` o caminho que a mudança
       toca, de ponta a ponta.
-- [ ] Se a mudança mexe na página pública, testar `/c/{codigo}` numa aba
+- [ ] Se a mudança mexe na página pública, testar `/jogos_e_resultado/{codigo}` numa aba
       anônima — ela não pode pedir login nem expor dado de participante.
 
 ## 3. Backup de produção (obrigatório antes de migrar)
