@@ -4,7 +4,7 @@
 
 **Goal:** O conjunto de jogos passa a representar uma aposta real — jogos, estratégia e comprovante juntos —, um bolão passa a aceitar vários comprovantes, entra o tipo "Bolão de terceiros", e jogos repetidos passam a ser detectados também no cadastro.
 
-**Architecture:** Três migrações (duas aditivas, uma que recria tabelas para alterar `CHECK`), uma tabela nova `bolao_apostas` gravada no mesmo `env.DB.batch()` que já grava os jogos, e a detecção de repetidos extraída de `planAplicarConjuntos` para uma função pura reusada por três rotas. O comprovante antigo de `bolao_estrategias` vira legado somente-leitura e convive com o novo.
+**Architecture:** Três migrações (duas aditivas, uma que recria tabelas para alterar `CHECK`), uma tabela nova `bolao_apostas` gravada no mesmo `env.DB.batch()` que já grava os jogos, e a detecção de repetidos extraída de `planAplicarConjuntos` para uma função pura reusada por três rotas. O comprovante antigo de `bolao_estrategias` vira legado: ainda e exibido enquanto o bolao nao tem apostas novas, mas e zerado assim que os jogos sao trocados, para nunca atestar jogos que nao sao mais os dele.
 
 **Tech Stack:** Cloudflare Workers, D1 (SQLite), Vitest 4 com `@cloudflare/vitest-plugin` (D1 real do Miniflare), HTML/JS sem framework em `worker/public/`.
 

@@ -52,7 +52,9 @@ lotérica.
 ### Decisões de projeto embutidas
 
 - **Convivência, não migração.** As três colunas de comprovante de
-  `bolao_estrategias` permanecem e viram legado somente-leitura. Nenhum bolão
+  `bolao_estrategias` permanecem e viram legado: exibidos enquanto o bolão não
+  tem apostas novas, e zerados assim que os jogos são trocados (ver a seção 6,
+  "O comprovante legado tambem e apagado"). Nenhum bolão
   existente é reescrito. Foi o preço de "o que está no ar continua aparecendo",
   e o preço é dois lugares guardando comprovante.
 - **A aposta gravada no bolão é cópia, sem vínculo com o conjunto.** Mesmo
@@ -298,6 +300,22 @@ Como isso descarta dado que o organizador digitou, a tela avisa antes
 registradas pede confirmação, dizendo que os comprovantes serão removidos. O
 servidor apaga de qualquer forma — a confirmação é cortesia da tela, não a
 garantia. Recuperar é refazer: aplicar os conjuntos de novo.
+
+### O comprovante legado tambem e apagado
+
+Acrescentado na mesma revisao, pelo mesmo motivo.
+
+Os campos `comprovante_*` de `bolao_estrategias` sao o comprovante unico que a
+versao anterior gravava, e a secao 7 manda exibi-los quando `apostas` vier
+vazio. Eles sofrem do mesmo problema: num bolao que ainda tenha comprovante
+antigo, salvar jogos digitados -- ou aplicar conjuntos sem comprovante --
+deixaria esse comprovante publicado sobre jogos que nao sao mais os dele.
+
+Regra: `putJogos` e `aplicarConjuntos` zeram `bolao_estrategias.comprovante_numero`,
+`comprovante_data` e `comprovante_horario` no mesmo lote em que trocam os jogos.
+A consequencia e deliberada: um bolao legado que receba jogos novos perde o
+comprovante antigo, e passa a exibir so os comprovantes dos conjuntos aplicados,
+que sao os que de fato correspondem aos jogos publicados.
 
 ## 7. Página pública (`worker/public/jogos-e-resultado.html`)
 
