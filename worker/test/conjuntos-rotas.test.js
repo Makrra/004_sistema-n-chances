@@ -231,6 +231,18 @@ describe('comprovante do conjunto', () => {
     }, { url: 'http://t/api/conjuntos' }));
     const { conjunto } = await res.json();
     expect(conjunto.comprovante_numero).toBeNull();
+    expect(conjunto.comprovante_data).toBeNull();
+    expect(conjunto.comprovante_horario).toBeNull();
+  });
+
+  it('campo só com espaços não vira comprovante', async () => {
+    const conjunto = await criarValido({
+      nome: 'Só espaços', comprovante_numero: '   ',
+      comprovante_data: '  ', comprovante_horario: ' ',
+    });
+    expect(conjunto.comprovante_numero).toBeNull();
+    expect(conjunto.comprovante_data).toBeNull();
+    expect(conjunto.comprovante_horario).toBeNull();
   });
 
   it('atualizar troca o comprovante', async () => {
@@ -249,6 +261,22 @@ describe('comprovante do conjunto', () => {
     expect(detalhe.conjunto.comprovante_numero).toBe('222');
     expect(detalhe.conjunto.comprovante_data).toBe('2026-11-03');
     expect(detalhe.conjunto.comprovante_horario).toBe('08:47');
+  });
+
+  it('atualizar com os campos vazios limpa o comprovante', async () => {
+    const criado = await criarValido({
+      nome: 'Limpa', comprovante_numero: '5550001111',
+      comprovante_data: '2026-09-18', comprovante_horario: '11:21',
+    });
+    await conjuntos.atualizar(env, req({
+      ...CORPO_VALIDO, nome: 'Limpa', comprovante_numero: '',
+      comprovante_data: '', comprovante_horario: '',
+    }, { method: 'PUT' }), criado.id);
+
+    const { conjunto } = await (await conjuntos.detalhe(env, criado.id)).json();
+    expect(conjunto.comprovante_numero).toBeNull();
+    expect(conjunto.comprovante_data).toBeNull();
+    expect(conjunto.comprovante_horario).toBeNull();
   });
 
   it('a listagem também traz o comprovante', async () => {

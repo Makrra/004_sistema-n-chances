@@ -45,9 +45,9 @@ function lerCorpo(body) {
     observacao: body.observacao || null,
     // Na raiz do conjunto, não dentro de `estrategia`: o comprovante não é
     // estratégia, é a prova de que esta aposta foi registrada na lotérica.
-    comprovanteNumero: body.comprovante_numero || null,
-    comprovanteData: body.comprovante_data || null,
-    comprovanteHorario: body.comprovante_horario || null,
+    comprovanteNumero: String(body.comprovante_numero || '').trim() || null,
+    comprovanteData: String(body.comprovante_data || '').trim() || null,
+    comprovanteHorario: String(body.comprovante_horario || '').trim() || null,
     jogos: jogosInput.map(dezenas => dezenas.map(Number)),
   };
 }
