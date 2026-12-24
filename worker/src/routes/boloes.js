@@ -3,7 +3,7 @@ import { ApiError, classifyD1Error } from '../lib/errors.js';
 import { newId, nowIso } from '../lib/ids.js';
 import { toCentavos, fromCentavos } from '../lib/money.js';
 import { toCotasMeias, valorPorCotasMeias } from '../lib/cotas.js';
-import { serializeBolao, serializeParticipacao, serializeParticipacaoResumo, serializeAposta } from '../lib/serializers.js';
+import { serializeBolao, serializeParticipacao, serializeParticipacaoResumo, serializeApostaAdmin } from '../lib/serializers.js';
 import {
   TELEFONE_ORGANIZADOR, planReconciliacaoDebito, planDistribuicaoPremio,
   recomputeSaldoStmt, resolverSaldo, gerarCodigoBolao, nomeExibicaoBolao,
@@ -37,7 +37,7 @@ export async function detail(env, id) {
   return json({
     bolao: serializeBolao(bolao),
     participacoes: parts.map(serializeParticipacao),
-    apostas: apostas.map(serializeAposta),
+    apostas: apostas.map(serializeApostaAdmin),
   });
 }
 

@@ -21,7 +21,8 @@ function lerFormatado(body, campo, formato, exemplo) {
 
 // Os três campos do comprovante, aparados e validados. O conjunto não guarda
 // comprovante (ele é reaproveitado em vários concursos): quem usa esta leitura
-// é o comprovante legado de putEstrategia.
+// são aplicarConjuntos (um comprovante por conjunto aplicado) e o comprovante
+// legado de putEstrategia.
 export function lerComprovante(body) {
   return {
     comprovanteNumero: String(body.comprovante_numero || '').trim() || null,

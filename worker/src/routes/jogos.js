@@ -179,21 +179,25 @@ export async function putResultado(env, request, bolaoId) {
 // Com jogos repetidos entre os conjuntos e `duplicados: 'avisar'` (o
 // padrão), devolve 409 com o relatório e NÃO grava nada — quem decide é o
 // organizador, que reenvia com 'manter' ou 'remover'.
+//
+// Body: { conjuntos: [{ id, comprovante_numero?, comprovante_data?,
+// comprovante_horario? }], duplicados? }. O comprovante é digitado aqui, a
+// cada aplicação: o conjunto é reaproveitado em vários concursos.
 const MAX_CONJUNTOS_POR_APLICACAO = 20;
 
 export async function aplicarConjuntos(env, request, bolaoId) {
   const bolao = await getBolaoOrThrow(env, bolaoId);
   const body = await readJson(request);
-  const ids = body.conjunto_ids;
-  if (!Array.isArray(ids) || ids.length === 0) {
+  const lista = body.conjuntos;
+  if (!Array.isArray(lista) || lista.length === 0) {
     throw new ApiError(400, 'Escolha ao menos um conjunto de jogos.');
   }
-  if (!ids.every(id => typeof id === 'string' && id)) {
+  if (!lista.every(c => c && typeof c.id === 'string' && c.id)) {
     throw new ApiError(400, 'Identificador de conjunto inválido.');
   }
   // Limite técnico, não regra de produto: lerConjuntos monta um IN (...) com um
   // parâmetro por id, e o D1 aceita só cerca de 100 parâmetros por consulta.
-  if (ids.length > MAX_CONJUNTOS_POR_APLICACAO) {
+  if (lista.length > MAX_CONJUNTOS_POR_APLICACAO) {
     throw new ApiError(400, `Escolha no máximo ${MAX_CONJUNTOS_POR_APLICACAO} conjuntos por vez.`);
   }
 
@@ -201,6 +205,11 @@ export async function aplicarConjuntos(env, request, bolaoId) {
   // qualquer valor que não seja 'remover' como "mantém tudo", então um erro de
   // digitação como 'remove' gravaria os repetidos em silêncio.
   const duplicados = lerDuplicados(body.duplicados);
+
+  // Mesma leitura do comprovante legado: apara, trata só espaços como ausência
+  // e recusa data ou horário fora do formato, antes de qualquer gravação.
+  const comprovantes = lista.map(c => lerComprovante(c));
+  const ids = lista.map(c => c.id);
 
   const escolhidos = await lerConjuntos(env, ids);
   if (escolhidos.length !== ids.length) {
@@ -232,21 +241,23 @@ export async function aplicarConjuntos(env, request, bolaoId) {
   // comprovante. Entram no MESMO batch dos jogos — a consistência entre
   // "estes jogos" e "estes comprovantes" é o que dá sentido à prova pública.
   // Conjunto sem nenhum dos três campos não vira aposta: não há o que provar.
-  const comComprovante = escolhidos.filter(c =>
-    c.comprovante_numero || c.comprovante_data || c.comprovante_horario);
+  // `ordem` conta as apostas gravadas, não a posição do conjunto na lista.
+  const apostas = comprovantes
+    .map((comprovante, i) => ({ conjuntoId: ids[i], ...comprovante }))
+    .filter(a => a.comprovanteNumero || a.comprovanteData || a.comprovanteHorario);
   statements.push(env.DB.prepare(`DELETE FROM bolao_apostas WHERE bolao_id=?`).bind(bolaoId));
-  comComprovante.forEach((c, i) => {
+  apostas.forEach((a, i) => {
     statements.push(env.DB.prepare(`
-      INSERT INTO bolao_apostas (id, bolao_id, ordem, comprovante_numero, comprovante_data,
-                                 comprovante_horario, criado_em)
-      VALUES (?,?,?,?,?,?,?)
-    `).bind(newId(), bolaoId, i + 1, c.comprovante_numero || null,
-      c.comprovante_data || null, c.comprovante_horario || null, agora));
+      INSERT INTO bolao_apostas (id, bolao_id, ordem, conjunto_id, comprovante_numero,
+                                 comprovante_data, comprovante_horario, criado_em)
+      VALUES (?,?,?,?,?,?,?,?)
+    `).bind(newId(), bolaoId, i + 1, a.conjuntoId, a.comprovanteNumero,
+      a.comprovanteData, a.comprovanteHorario, agora));
   });
 
   // Os campos comprovante_* de bolao_estrategias são o legado de um comprovante
   // único por bolão. Ele atestava os jogos antigos, então é zerado junto com a
-  // troca deles; os comprovantes dos conjuntos vão só para bolao_apostas.
+  // troca deles; os comprovantes digitados na aplicação vão só para bolao_apostas.
   const existente = await env.DB.prepare(`SELECT bolao_id FROM bolao_estrategias WHERE bolao_id=?`)
     .bind(bolaoId).first();
   const dezenasBase = plano.estrategia.dezenas_base ? JSON.stringify(plano.estrategia.dezenas_base) : null;

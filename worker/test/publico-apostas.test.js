@@ -82,8 +82,7 @@ describe('GET /api/public/boloes/:codigo — apostas registradas', () => {
     // como ja fazem os testes existentes (conjuntos-aplicar.test.js).
     await env.DB.prepare(`UPDATE boloes SET codigo=? WHERE id=?`).bind('QN-88880012', bolaoId).run();
     const p = await criarConjunto({ nome: 'NOME-SENTINELA', jogos: [A] });
-    await aplicarConjuntos(env, req({ conjunto_ids: [p] }), bolaoId);
-    await inserirAposta(bolaoId, { ordem: 1, numero: '111', conjuntoId: p });
+    await aplicarConjuntos(env, req({ conjuntos: [{ id: p, comprovante_numero: '111' }] }), bolaoId);
 
     const texto = await (await detailPublico(env, 'QN-88880012')).text();
     expect(texto).not.toContain('NOME-SENTINELA');
@@ -103,7 +102,17 @@ describe('GET /api/boloes/:id — apostas registradas', () => {
 
     await inserirAposta(bolaoId, { ordem: 1, numero: '111' });
     expect((await (await detail(env, bolaoId)).json()).apostas).toEqual([
-      { comprovante_numero: '111', comprovante_data: null, comprovante_horario: null },
+      { comprovante_numero: '111', comprovante_data: null, comprovante_horario: null, conjunto_id: null },
     ]);
+  });
+
+  // O admin precisa do vínculo para corrigir um comprovante digitado errado.
+  it('devolve o conjunto de origem de cada aposta', async () => {
+    const bolaoId = await criarBolao({ loteria: 'quina' });
+    const p = await criarConjunto({ nome: 'Origem', jogos: [A] });
+    await aplicarConjuntos(env, req({ conjuntos: [{ id: p, comprovante_numero: '111' }] }), bolaoId);
+
+    const { apostas } = await (await detail(env, bolaoId)).json();
+    expect(apostas.map(a => a.conjunto_id)).toEqual([p]);
   });
 });

@@ -136,14 +136,20 @@ export function serializeEstrategia(row) {
 }
 
 // Uma aposta registrada do bolão, para a página pública. Devolve SÓ os três
-// campos de comprovante: a tabela não guarda o conjunto de origem, e esta
-// função não inventa um — nome e id de conjunto nunca chegam ao público.
+// campos de comprovante: a tabela guarda o conjunto de origem, mas nome e id de
+// conjunto nunca chegam ao público. Há teste-sentinela sobre isto.
 export function serializeAposta(row) {
   return {
     comprovante_numero: row.comprovante_numero,
     comprovante_data: row.comprovante_data,
     comprovante_horario: row.comprovante_horario,
   };
+}
+
+// A mesma aposta para o admin (atrás do Cloudflare Access), com o conjunto de
+// origem. NUNCA usar em rota pública.
+export function serializeApostaAdmin(row) {
+  return { ...serializeAposta(row), conjunto_id: row.conjunto_id ?? null };
 }
 
 export function serializeJogo(row, dezenasSorteadas = null) {

@@ -34,7 +34,11 @@ export async function detailPublico(env, codigo) {
     env.DB.prepare(`SELECT * FROM bolao_estrategias WHERE bolao_id=?`).bind(bolao.id).first(),
     env.DB.prepare(`SELECT * FROM jogos WHERE bolao_id=? ORDER BY ordem`).bind(bolao.id).all(),
     env.DB.prepare(`SELECT * FROM resultados_sorteio WHERE bolao_id=?`).bind(bolao.id).first(),
-    env.DB.prepare(`SELECT * FROM bolao_apostas WHERE bolao_id=? ORDER BY ordem`).bind(bolao.id).all(),
+    // Colunas nomeadas de propósito: conjunto_id não sai do banco nesta rota.
+    env.DB.prepare(`
+      SELECT ordem, comprovante_numero, comprovante_data, comprovante_horario
+      FROM bolao_apostas WHERE bolao_id=? ORDER BY ordem
+    `).bind(bolao.id).all(),
   ]);
 
   const resultado = serializeResultado(resultadoRow);
