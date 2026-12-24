@@ -2987,12 +2987,14 @@ async function solicitarSaque() {
 // ============================================================
 
 // Rótulos dos tipos de estratégia — os mesmos textos do <select> do modal
-// 🎱 Jogos, para o organizador ler a mesma coisa nos dois lugares.
+// 🎱 Jogos, para o organizador ler a mesma coisa nos dois lugares. TERCEIROS
+// só existe aqui: é o tipo sem dezenas-base.
 const ESTRATEGIA_LABEL = {
   SIMPLES: 'Jogos avulsos (sem técnica)',
   SURPRESINHA: 'Surpresinha',
   DESDOBRAMENTO: 'Desdobramento',
   FECHAMENTO: 'Fechamento',
+  TERCEIROS: 'Bolão de terceiros',
 };
 
 // Conjuntos como vieram de GET /api/conjuntos (sem a lista de jogos).
@@ -3041,24 +3043,30 @@ function desenharConjuntos() {
   }).join('');
 }
 
-async function abrirFormConjunto(id = null) {
+// Com `duplicar`, o formulário abre preenchido a partir do conjunto `id`, mas
+// como um conjunto novo: nada é gravado até o organizador salvar, e o
+// comprovante vem em branco porque pertence à aposta do original.
+async function abrirFormConjunto(id = null, duplicar = false) {
   let conjunto = null;
   if (id) {
     const res = await api.get(`/conjuntos/${id}`);
     if (res.error) { toast('Erro ao carregar conjunto: ' + res.error.message, true); return; }
     conjunto = res.data.conjunto;
   }
+  const editando = conjunto && !duplicar;
+  const comprovante = editando ? conjunto : null;
+  const nome = conjunto ? conjunto.nome + (duplicar ? ' (cópia)' : '') : '';
   // Mesmo formato do textarea do modal 🎱 Jogos (dezenas com dois dígitos):
   // é o mesmo organizador fazendo a mesma coisa nos dois lugares.
   const jogosTexto = (conjunto?.jogos || [])
     .map(j => j.dezenas.map(d => String(d).padStart(2, '0')).join(' ')).join('\n');
 
   document.getElementById('modal-conjunto-content').innerHTML = `
-    <div class="modal-title">${conjunto ? 'Editar conjunto' : 'Novo conjunto'}</div>
-    <input type="hidden" id="cj-id" value="${escapeHtmlAdmin(conjunto?.id || '')}">
+    <div class="modal-title">${editando ? 'Editar conjunto' : duplicar ? 'Duplicar conjunto' : 'Novo conjunto'}</div>
+    <input type="hidden" id="cj-id" value="${escapeHtmlAdmin(editando ? conjunto.id : '')}">
     <div class="form-group">
       <label class="form-label">Nome</label>
-      <input class="form-control" id="cj-nome" placeholder="Ex: Fechamento 20 em 6" value="${conjunto ? escapeHtmlAdmin(conjunto.nome) : ''}">
+      <input class="form-control" id="cj-nome" placeholder="Ex: Fechamento 20 em 6" value="${escapeHtmlAdmin(nome)}">
     </div>
     <div class="form-group">
       <label class="form-label">Loteria</label>
@@ -3070,13 +3078,13 @@ async function abrirFormConjunto(id = null) {
     </div>
     <div class="form-group">
       <label class="form-label">Estratégia</label>
-      <select class="form-control" id="cj-estrategia-tipo">
+      <select class="form-control" id="cj-estrategia-tipo" onchange="alternarDezenasBaseConjunto()">
         ${Object.entries(ESTRATEGIA_LABEL).map(([k, label]) => `
           <option value="${k}" ${(conjunto?.estrategia?.tipo || 'SIMPLES') === k ? 'selected' : ''}>${label}</option>
         `).join('')}
       </select>
     </div>
-    <div class="form-group">
+    <div class="form-group" id="cj-dezenas-base-grupo">
       <label class="form-label">Dezenas-base (opcional)</label>
       <input class="form-control" id="cj-dezenas-base" placeholder="Ex: 1 4 7 12 15 20" value="${escapeHtmlAdmin((conjunto?.estrategia?.dezenas_base || []).join(' '))}">
     </div>
@@ -3089,6 +3097,20 @@ async function abrirFormConjunto(id = null) {
       <input class="form-control" id="cj-observacao" value="${conjunto?.observacao ? escapeHtmlAdmin(conjunto.observacao) : ''}">
     </div>
     <div class="form-group">
+      <label class="form-label">Nº do comprovante</label>
+      <input class="form-control" id="cj-comprovante-numero" placeholder="Ex: 1234567890" value="${escapeHtmlAdmin(comprovante?.comprovante_numero)}">
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+      <div class="form-group">
+        <label class="form-label">Data da aposta</label>
+        <input class="form-control" id="cj-comprovante-data" type="date" value="${escapeHtmlAdmin(comprovante?.comprovante_data)}">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Horário da aposta</label>
+        <input class="form-control" id="cj-comprovante-horario" type="time" value="${escapeHtmlAdmin(comprovante?.comprovante_horario)}">
+      </div>
+    </div>
+    <div class="form-group">
       <label class="form-label">Jogos — um por linha</label>
       <textarea class="form-control" id="cj-jogos" rows="10" oninput="revalidarJogosConjunto()"
         placeholder="03 07 15 22 41&#10;01 02 03 04 05">${escapeHtmlAdmin(jogosTexto)}</textarea>
@@ -3099,7 +3121,14 @@ async function abrirFormConjunto(id = null) {
     <button class="btn btn-block" style="background:var(--border);color:var(--muted)" onclick="closeModal('modal-conjunto')">Cancelar</button>
   `;
   openModal('modal-conjunto');
+  alternarDezenasBaseConjunto();
   revalidarJogosConjunto();
+}
+
+// Bolão de terceiros não tem dezenas-base a informar (o servidor as descarta).
+function alternarDezenasBaseConjunto() {
+  const terceiros = document.getElementById('cj-estrategia-tipo').value === 'TERCEIROS';
+  document.getElementById('cj-dezenas-base-grupo').style.display = terceiros ? 'none' : '';
 }
 
 // Parseia o textarea e valida contra a loteria escolhida, reaproveitando
@@ -3109,68 +3138,108 @@ function lerJogosConjunto() {
   const loteria = document.getElementById('cj-loteria').value;
   const linhas = document.getElementById('cj-jogos').value.split('\n');
   const jogos = [];
+  const numerosLinha = []; // linha do textarea de onde veio cada item de `jogos`
   const erros = [];
   linhas.forEach((linha, i) => {
     const dezenas = parseLinhaJogoAdmin(linha);
     if (dezenas == null) return; // linha em branco
     const { valido, erro } = validarJogoAdmin(loteria, dezenas);
     if (!valido) erros.push(`Linha ${i + 1}: ${erro}`);
-    else jogos.push(dezenas);
+    else { jogos.push(dezenas); numerosLinha.push(i + 1); }
   });
-  return { jogos, erros };
+  return { jogos, numerosLinha, erros };
 }
 
 function revalidarJogosConjunto() {
   const status = document.getElementById('cj-jogos-status');
   if (!status) return;
-  const { jogos, erros } = lerJogosConjunto();
-  status.innerHTML = erros.length
+  const { jogos, numerosLinha, erros } = lerJogosConjunto();
+  let html = erros.length
     ? `<span style="color:var(--red)">${escapeHtmlAdmin(erros.join(' | '))}</span>`
     : `${jogos.length} jogo(s) válido(s).`;
+
+  // Repetido é o mesmo conjunto de dezenas, em qualquer ordem (mesma regra do
+  // servidor). É só aviso: o organizador pode querer manter.
+  const porChave = new Map();
+  jogos.forEach((dezenas, i) => {
+    const chave = [...dezenas].sort((a, b) => a - b).join('-');
+    if (!porChave.has(chave)) porChave.set(chave, []);
+    porChave.get(chave).push(numerosLinha[i]);
+  });
+  const repetidos = [...porChave.values()].filter(linhas => linhas.length > 1);
+  if (repetidos.length) {
+    html += `<div style="color:var(--yellow)">${repetidos.length} jogo(s) repetido(s): ${repetidos.map(juntarLinhas).join('; ')}</div>`;
+  }
+  status.innerHTML = html;
+}
+
+// [2, 5, 7] → "linhas 2, 5 e 7"
+function juntarLinhas(linhas) {
+  return `linhas ${linhas.slice(0, -1).join(', ')} e ${linhas[linhas.length - 1]}`;
+}
+
+// Envia um conjunto e, se o servidor apontar jogos repetidos, pergunta o que
+// fazer e reenvia. Devolve null quando o organizador desiste (nada foi salvo).
+// A escolha fica em `corpo.duplicados`, para um reenvio (ex.: depois de trocar
+// um nome já usado) não perguntar de novo. `numerosLinha` traduz as posições
+// que o servidor devolve para as linhas que o organizador vê no campo de texto.
+async function enviarConjunto(enviar, corpo, numerosLinha) {
+  const res = await enviar(corpo);
+  const repetidos = res.error?.body?.duplicados;
+  if (!repetidos) return res;
+
+  const lista = repetidos
+    .map(r => `• ${r.dezenas.join(' ')} (${r.vezes}×, ${juntarLinhas(r.linhas.map(n => numerosLinha[n - 1]))})`)
+    .join('\n');
+  const aviso = `${repetidos.length} jogo(s) repetido(s):\n\n${lista}\n\n`;
+  if (confirm(aviso + 'OK remove os repetidos e salva. Cancelar mostra as outras opções.')) {
+    corpo.duplicados = 'remover';
+  } else if (confirm(aviso + 'OK salva mantendo os repetidos. Cancelar não salva nada.')) {
+    corpo.duplicados = 'manter';
+  } else {
+    return null;
+  }
+  return enviar(corpo);
 }
 
 async function salvarConjunto() {
   const id = document.getElementById('cj-id').value;
-  const { jogos, erros } = lerJogosConjunto();
+  const { jogos, numerosLinha, erros } = lerJogosConjunto();
   if (erros.length) { toast('Corrija os jogos antes de salvar.', true); return; }
   if (!jogos.length) { toast('Informe ao menos um jogo.', true); return; }
 
   const dezenasBase = document.getElementById('cj-dezenas-base').value
     .split(/[\s,;]+/).filter(Boolean).map(p => parseInt(p, 10)).filter(n => !Number.isNaN(n));
 
+  const tipo = document.getElementById('cj-estrategia-tipo').value;
   const corpo = {
     nome: document.getElementById('cj-nome').value.trim(),
     loteria: document.getElementById('cj-loteria').value,
     estrategia: {
-      tipo: document.getElementById('cj-estrategia-tipo').value,
-      dezenas_base: dezenasBase.length ? dezenasBase : null,
+      tipo,
+      dezenas_base: tipo !== 'TERCEIROS' && dezenasBase.length ? dezenasBase : null,
       descricao: document.getElementById('cj-estrategia-desc').value.trim() || null,
     },
     observacao: document.getElementById('cj-observacao').value.trim() || null,
+    // Na raiz, e sempre enviados: o PUT substitui o conjunto inteiro, então
+    // omitir um deles apagaria o comprovante gravado.
+    comprovante_numero: document.getElementById('cj-comprovante-numero').value.trim() || null,
+    comprovante_data: document.getElementById('cj-comprovante-data').value || null,
+    comprovante_horario: document.getElementById('cj-comprovante-horario').value || null,
     jogos,
   };
 
-  const res = id ? await api.put(`/conjuntos/${id}`, corpo) : await api.post('/conjuntos', corpo);
+  const res = await enviarConjunto(
+    c => id ? api.put(`/conjuntos/${id}`, c) : api.post('/conjuntos', c), corpo, numerosLinha);
+  if (!res) return;
   if (res.error) { toast('Erro ao salvar: ' + res.error.message, true); return; }
   closeModal('modal-conjunto');
   toast(id ? 'Conjunto atualizado.' : 'Conjunto criado.');
   await carregarConjuntos();
 }
 
-async function duplicarConjunto(id) {
-  const res = await api.get(`/conjuntos/${id}`);
-  if (res.error) { toast('Erro ao carregar conjunto: ' + res.error.message, true); return; }
-  const c = res.data.conjunto;
-  const novo = await api.post('/conjuntos', {
-    nome: `${c.nome} (cópia)`,
-    loteria: c.loteria,
-    estrategia: c.estrategia,
-    observacao: c.observacao,
-    jogos: c.jogos.map(j => j.dezenas),
-  });
-  if (novo.error) { toast('Erro ao duplicar: ' + novo.error.message, true); return; }
-  toast('Conjunto duplicado.');
-  await carregarConjuntos();
+function duplicarConjunto(id) {
+  return abrirFormConjunto(id, true);
 }
 
 async function arquivarConjunto(id) {
@@ -3245,6 +3314,11 @@ async function salvarJogosComoConjunto() {
     descricao: document.getElementById('jg-estrategia-desc').value.trim() || null,
   };
 
+  // Linhas do textarea de onde vieram os `jogos` (as em branco ficam de fora).
+  const numerosLinha = document.getElementById('jg-jogos-textarea').value.split('\n')
+    .flatMap((linha, i) => parseLinhaJogoAdmin(linha) == null ? [] : [i + 1]);
+  const corpo = { loteria: jgBolao.loteria, estrategia, jogos };
+
   let nome = `${regraLoteriaAdmin(jgBolao.loteria).nome} — concurso ${jgBolao.concurso ?? ''}`.trim();
   let aviso = '';
   while (true) {
@@ -3253,8 +3327,12 @@ async function salvarJogosComoConjunto() {
     nome = resposta.trim();
     if (!nome) { toast('Informe um nome para o conjunto.', true); return; }
 
-    const res = await api.post('/conjuntos', { nome, loteria: jgBolao.loteria, estrategia, jogos });
-    if (res.error?.status === 409) {
+    corpo.nome = nome;
+    const res = await enviarConjunto(c => api.post('/conjuntos', c), corpo, numerosLinha);
+    if (!res) return;
+    // Os repetidos já foram resolvidos em enviarConjunto; o 409 que traz só
+    // `error` no corpo é o de nome em uso.
+    if (res.error?.status === 409 && !res.error.body?.duplicados) {
       // O aviso vai dentro do próprio prompt: um toast ficaria escondido
       // atrás da caixa de diálogo, que bloqueia a tela.
       aviso = `Já existe um conjunto chamado "${nome}" nessa loteria. Escolha outro nome.\n\n`;
@@ -3262,7 +3340,7 @@ async function salvarJogosComoConjunto() {
     }
     if (res.error) { toast('Erro ao salvar o conjunto: ' + res.error.message, true); return; }
     conjuntosCache = [];
-    toast(`Conjunto "${nome}" salvo com ${jogos.length} jogo(s).`);
+    toast(`Conjunto "${nome}" salvo com ${res.data.conjunto.total_jogos} jogo(s).`);
     return;
   }
 }
