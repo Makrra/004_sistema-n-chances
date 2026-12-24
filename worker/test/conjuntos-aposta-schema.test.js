@@ -67,26 +67,57 @@ describe('migrações 0011-0013 — conjunto como aposta', () => {
     await reset();
     await applyD1Migrations(env.DB, todas.slice(0, corte));
 
+    // Uma linha COMPLETA em cada tabela recriada, com um valor distinto por
+    // coluna: o INSERT ... SELECT da 0012 é posicional, então qualquer coluna
+    // fora de ordem em uma das tabelas _new aparece na comparação.
     const id = newId();
-    const agora = nowIso();
-    await env.DB.prepare(`
-      INSERT INTO conjuntos_jogos (id, nome, loteria, estrategia_tipo, estrategia_descricao,
-                                   criado_em, comprovante_numero)
-      VALUES (?,?,?,?,?,?,?)
-    `).bind(id, 'Antes da migração', 'quina', 'FECHAMENTO', 'Fechamento 20 em 6', agora, '999').run();
-    await env.DB.prepare(`
-      INSERT INTO conjunto_jogos_itens (id, conjunto_id, ordem, dezenas, criado_em)
-      VALUES (?,?,?,?,?)
-    `).bind(newId(), id, 1, JSON.stringify([1, 2, 3, 4, 5]), agora).run();
+    const conjunto = {
+      id,
+      nome: 'Antes da migração',
+      loteria: 'quina',
+      estrategia_tipo: 'FECHAMENTO',
+      estrategia_dezenas_base: '[1,2,3,4,5,6]',
+      estrategia_descricao: 'Descrição do conjunto',
+      observacao: 'Observação do conjunto',
+      arquivado_em: '2026-01-03T00:00:00.000Z',
+      criado_em: '2026-01-01T00:00:00.000Z',
+      atualizado_em: '2026-01-02T00:00:00.000Z',
+      comprovante_numero: '111111',
+      comprovante_data: '2026-01-04',
+      comprovante_horario: '11:11',
+    };
+    const bolaoId = await criarBolao({ loteria: 'quina' });
+    const estrategia = {
+      bolao_id: bolaoId,
+      tipo: 'DESDOBRAMENTO',
+      dezenas_base: '[7,8,9,10,11,12]',
+      descricao: 'Descrição do bolão',
+      criado_em: '2026-02-01T00:00:00.000Z',
+      atualizado_em: '2026-02-02T00:00:00.000Z',
+      comprovante_numero: '222222',
+      comprovante_horario: '22:22',
+      comprovante_data: '2026-02-04',
+    };
+    const inserir = (tabela, linha) => {
+      const colunas = Object.keys(linha);
+      return env.DB.prepare(
+        `INSERT INTO ${tabela} (${colunas.join(', ')}) VALUES (${colunas.map(() => '?').join(',')})`
+      ).bind(...Object.values(linha)).run();
+    };
+    await inserir('conjuntos_jogos', conjunto);
+    await inserir('bolao_estrategias', estrategia);
+    await inserir('conjunto_jogos_itens', {
+      id: newId(), conjunto_id: id, ordem: 1,
+      dezenas: JSON.stringify([1, 2, 3, 4, 5]), criado_em: nowIso(),
+    });
 
     await applyD1Migrations(env.DB, todas.slice(corte));
 
     const row = await env.DB.prepare(`SELECT * FROM conjuntos_jogos WHERE id=?`).bind(id).first();
-    expect(row).toBeTruthy();
-    expect(row.nome).toBe('Antes da migração');
-    expect(row.estrategia_tipo).toBe('FECHAMENTO');
-    expect(row.estrategia_descricao).toBe('Fechamento 20 em 6');
-    expect(row.comprovante_numero).toBe('999');
+    expect(row).toEqual(conjunto);
+
+    const est = await env.DB.prepare(`SELECT * FROM bolao_estrategias WHERE bolao_id=?`).bind(bolaoId).first();
+    expect(est).toEqual(estrategia);
 
     const itens = await env.DB.prepare(
       `SELECT * FROM conjunto_jogos_itens WHERE conjunto_id=?`
