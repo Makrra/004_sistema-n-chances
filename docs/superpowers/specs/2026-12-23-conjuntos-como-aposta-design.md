@@ -106,11 +106,21 @@ O novo `CHECK` passa a ser
 colunas novas. Alternativa aceita: fazer tudo numa recriação só.
 
 **Cuidado de integridade:** `conjunto_jogos_itens` referencia
-`conjuntos_jogos(id)` com `ON DELETE CASCADE`. O `DROP TABLE` da recriação
-precisa acontecer com as foreign keys desligadas (o D1 as mantém desligadas por
-padrão em migrações, mas o plano deve verificar isso explicitamente em teste,
-não presumir), senão os itens de todos os conjuntos são apagados junto. Este é
-o risco mais alto desta entrega.
+`conjuntos_jogos(id)` com `ON DELETE CASCADE`, e **o D1 aplica migrações com as
+foreign keys LIGADAS** (`PRAGMA foreign_keys = 1`). O `DROP TABLE` da recriação
+apaga em cascata os itens de todos os conjuntos, e `PRAGMA defer_foreign_keys`
+não ajuda — ele adia a checagem, não a cascata.
+
+Este parágrafo afirmava o contrário ("o D1 as mantém desligadas por padrão").
+Era falso, e foi corrigido depois que o teste da Task 1 falhou provando a
+cascata. A premissa vale para **qualquer** migração futura que recrie uma
+tabela referenciada com `ON DELETE CASCADE` — `boloes` inclusive.
+
+A solução adotada: copiar `conjunto_jogos_itens` para uma tabela auxiliar sem
+foreign key antes do `DROP`, e devolver as linhas depois do `RENAME`. Este é o
+risco mais alto desta entrega, e o teste que o cobre (seção 8, item 4) foi
+verificado em execução: removida a proteção, ele é o único teste da suíte que
+falha.
 
 ### 3.3 Apostas registradas no bolão (tabela nova)
 
