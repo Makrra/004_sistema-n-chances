@@ -78,20 +78,39 @@ describe('POST /api/boloes/:id/jogos/conjuntos', () => {
     expect(estrategia.descricao).toBe('Fechamento 20 em 6');
   });
 
-  it('preserva o comprovante que já estava no bolão', async () => {
+  async function bolaoComComprovanteLegado() {
     const bolaoId = await criarBolao({ loteria: 'quina' });
     await putEstrategia(env, req({
       tipo: 'SIMPLES', comprovante_numero: '1234567890',
       comprovante_data: '2026-12-18', comprovante_horario: '19:30',
     }, { method: 'PUT' }), bolaoId);
-
-    const id = await criarConjunto({ nome: 'Qualquer', jogos: [A] });
-    await aplicarConjuntos(env, req({ conjunto_ids: [id] }), bolaoId);
-
     const { estrategia } = await (await getEstrategia(env, bolaoId)).json();
     expect(estrategia.comprovante_numero).toBe('1234567890');
-    expect(estrategia.comprovante_data).toBe('2026-12-18');
-    expect(estrategia.comprovante_horario).toBe('19:30');
+    return bolaoId;
+  }
+
+  async function esperarSemComprovanteLegado(bolaoId) {
+    const { estrategia } = await (await getEstrategia(env, bolaoId)).json();
+    expect(estrategia.comprovante_numero).toBeNull();
+    expect(estrategia.comprovante_data).toBeNull();
+    expect(estrategia.comprovante_horario).toBeNull();
+  }
+
+  it('aplicar conjuntos apaga o comprovante legado do bolão', async () => {
+    const bolaoId = await bolaoComComprovanteLegado();
+    const id = await criarConjunto({ nome: 'Qualquer', jogos: [A] });
+
+    await aplicarConjuntos(env, req({ conjunto_ids: [id] }), bolaoId);
+
+    await esperarSemComprovanteLegado(bolaoId);
+  });
+
+  it('salvar jogos digitados apaga o comprovante legado do bolão', async () => {
+    const bolaoId = await bolaoComComprovanteLegado();
+
+    await putJogos(env, req({ jogos: [C] }, { method: 'PUT' }), bolaoId);
+
+    await esperarSemComprovanteLegado(bolaoId);
   });
 
   it('substitui os jogos que o bolão já tinha', async () => {
@@ -231,7 +250,7 @@ describe('POST /api/boloes/:id/jogos/conjuntos', () => {
     const s = await criarConjunto({ nome: 'S', jogos: [B] }); // sem comprovante
     const t = await criarConjunto({ nome: 'T', jogos: [C], comprovante_numero: '333' });
 
-    await aplicarConjuntos(env, req({ conjunto_ids: [t, p, s] }), bolaoId);
+    await aplicarConjuntos(env, req({ conjunto_ids: [t, s, p] }), bolaoId);
 
     const apostas = await apostasDoBolao(bolaoId);
     expect(apostas).toHaveLength(2);
@@ -253,14 +272,38 @@ describe('POST /api/boloes/:id/jogos/conjuntos', () => {
     expect(apostas[0].comprovante_numero).toBe('222');
   });
 
-  it('uma aplicação recusada por repetidos não deixa aposta nenhuma', async () => {
-    const bolaoId = await criarBolao({ loteria: 'quina' });
-    const p = await criarConjunto({ nome: 'P', jogos: [A], comprovante_numero: '111' });
-    const s = await criarConjunto({ nome: 'S', jogos: [A], comprovante_numero: '222' });
+  it('uma aplicação recusada por repetidos não mexe nas apostas que já existiam', async () => {
+    const bolaoId = await bolaoComDuasApostas();
+    const antes = await apostasDoBolao(bolaoId);
+    const r = await criarConjunto({ nome: 'R', jogos: [C], comprovante_numero: '333' });
+    const u = await criarConjunto({ nome: 'U', jogos: [C], comprovante_numero: '444' });
 
-    const res = await aplicarConjuntos(env, req({ conjunto_ids: [p, s] }), bolaoId);
+    const res = await aplicarConjuntos(env, req({ conjunto_ids: [r, u] }), bolaoId);
+
     expect(res.status).toBe(409);
+    expect(await apostasDoBolao(bolaoId)).toEqual(antes);
+  });
+
+  it('aplicar só conjunto sem comprovante apaga as apostas antigas', async () => {
+    const bolaoId = await bolaoComDuasApostas();
+    const id = await criarConjunto({ nome: 'Sem', jogos: [C] });
+
+    await aplicarConjuntos(env, req({ conjunto_ids: [id] }), bolaoId);
+
     expect(await apostasDoBolao(bolaoId)).toHaveLength(0);
+    expect(await jogosDoBolao(bolaoId)).toEqual([C]);
+  });
+
+  it('basta a data ou o horário para o conjunto virar aposta', async () => {
+    const bolaoId = await criarBolao({ loteria: 'quina' });
+    const d = await criarConjunto({ nome: 'D', jogos: [A], comprovante_data: '2026-12-14' });
+    const h = await criarConjunto({ nome: 'H', jogos: [B], comprovante_horario: '19:30' });
+
+    await aplicarConjuntos(env, req({ conjunto_ids: [d, h] }), bolaoId);
+
+    const apostas = await apostasDoBolao(bolaoId);
+    expect(apostas.map(a => [a.comprovante_numero, a.comprovante_data, a.comprovante_horario]))
+      .toEqual([[null, '2026-12-14', null], [null, null, '19:30']]);
   });
 
   it('conjunto sem comprovante nenhum não gera aposta', async () => {

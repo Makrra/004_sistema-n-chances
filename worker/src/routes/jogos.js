@@ -103,9 +103,15 @@ export async function putJogos(env, request, bolaoId) {
   const statements = [
     env.DB.prepare(`DELETE FROM jogos WHERE bolao_id=?`).bind(bolaoId),
     // O comprovante só vale como prova enquanto atesta aqueles jogos: jogos
-    // digitados à mão não têm comprovante, então as apostas registradas saem no
-    // mesmo batch em que os jogos são substituídos.
+    // digitados à mão não têm comprovante, então as apostas registradas e o
+    // comprovante legado de bolao_estrategias saem no mesmo batch em que os
+    // jogos são substituídos.
     env.DB.prepare(`DELETE FROM bolao_apostas WHERE bolao_id=?`).bind(bolaoId),
+    env.DB.prepare(`
+      UPDATE bolao_estrategias
+      SET comprovante_numero=NULL, comprovante_data=NULL, comprovante_horario=NULL, atualizado_em=?
+      WHERE bolao_id=?
+    `).bind(agora, bolaoId),
     ...plano.jogos.map((dezenas, i) => env.DB.prepare(`
       INSERT INTO jogos (id, bolao_id, ordem, dezenas, criado_em) VALUES (?,?,?,?,?)
     `).bind(newId(), bolaoId, i + 1, JSON.stringify(dezenas), agora)),
@@ -246,14 +252,16 @@ export async function aplicarConjuntos(env, request, bolaoId) {
       c.comprovante_data || null, c.comprovante_horario || null, agora));
   });
 
-  // O comprovante é da aposta registrada na lotérica, não do conjunto:
-  // atualiza só os campos de estratégia e preserva o que já estava lá.
+  // Os campos comprovante_* de bolao_estrategias são o legado de um comprovante
+  // único por bolão. Ele atestava os jogos antigos, então é zerado junto com a
+  // troca deles; os comprovantes dos conjuntos vão só para bolao_apostas.
   const existente = await env.DB.prepare(`SELECT bolao_id FROM bolao_estrategias WHERE bolao_id=?`)
     .bind(bolaoId).first();
   const dezenasBase = plano.estrategia.dezenas_base ? JSON.stringify(plano.estrategia.dezenas_base) : null;
   statements.push(existente
     ? env.DB.prepare(`
-        UPDATE bolao_estrategias SET tipo=?, dezenas_base=?, descricao=?, atualizado_em=?
+        UPDATE bolao_estrategias SET tipo=?, dezenas_base=?, descricao=?, atualizado_em=?,
+            comprovante_numero=NULL, comprovante_data=NULL, comprovante_horario=NULL
         WHERE bolao_id=?
       `).bind(plano.estrategia.tipo, dezenasBase, plano.estrategia.descricao, agora, bolaoId)
     : env.DB.prepare(`
