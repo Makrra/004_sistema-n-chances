@@ -1217,6 +1217,10 @@ Registre também as duas dívidas reconhecidas: o comprovante mora em dois lugar
 
 Acrescente as três migrações, e um aviso destacado: diferente da entrega dos conjuntos, **esta não é puramente aditiva** — a 0012 recria `conjuntos_jogos` e `bolao_estrategias`. O backup (`npm run db:backup:prod`) deixa de ser precaução e vira obrigatório, e um `wrangler rollback` do Worker **não** desfaz a recriação das tabelas.
 
+Acrescente também um passo obrigatório de **ensaio em staging antes de produção**, com a razão escrita por extenso: a 0012 preserva os jogos dos conjuntos copiando-os para uma tabela auxiliar entre o `DROP` e o `RENAME`. Isso só é seguro se `wrangler d1 migrations apply --remote` desfizer o arquivo inteiro quando uma instrução falha no meio. Não foi possível verificar essa garantia, e ela não é controlável pelo código. Se não houver desfazimento, uma falha no meio deixa os jogos apenas em `conjunto_jogos_itens_bkp` — recuperáveis, mas só por quem souber que essa tabela existe. O ensaio em staging, num banco com dados, é o que transforma isso em risco conhecido em vez de surpresa.
+
+Documente a receita de recuperação em uma linha: se a migração falhar no meio em produção, os jogos dos conjuntos estão em `conjunto_jogos_itens_bkp` e voltam com `INSERT OR IGNORE INTO conjunto_jogos_itens SELECT * FROM conjunto_jogos_itens_bkp;`.
+
 - [ ] **Step 3: Commit**
 
 ```bash
