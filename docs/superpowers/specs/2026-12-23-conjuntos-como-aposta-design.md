@@ -1,9 +1,44 @@
-# Conjuntos de jogos — o conjunto vira a aposta registrada
+# Conjuntos de jogos — comprovante por conjunto aplicado
 
-Data: 2026-12-23
+Data: 2026-12-23, revisto em 2026-12-24
 Branch: `002_implementacoes/conjuntos-como-aposta`
-Status: aprovado em conversa, pronto para o plano de implementação
+Status: revisão aprovada em conversa, implementação em curso
 Revisa: `docs/superpowers/specs/2026-12-11-conjuntos-de-jogos-design.md`
+
+## 0. Revisão de 2026-12-24 — o comprovante sai do conjunto
+
+Esta seção foi escrita depois que a primeira versão foi testada em staging, e
+**desfaz a inversão central da seção 1**. Onde o texto adiante disser que o
+conjunto "é a aposta registrada", vale o que está aqui.
+
+O uso real mostrou que **o mesmo conjunto é apostado em momentos diferentes**:
+as mesmas dezenas valem para vários concursos, cada aposta com seu comprovante.
+Pôr o comprovante dentro do conjunto obrigava a duplicá-lo a cada aposta, o que
+transforma uma biblioteca de dez conjuntos numa lista de cinquenta quase-iguais.
+
+O comprovante pertence, portanto, **à aplicação do conjunto a um bolão**, não ao
+conjunto:
+
+| O que muda | De | Para |
+| --- | --- | --- |
+| Onde o organizador digita o comprovante | Tela 🎲 Conjuntos | Cadastro do bolão, por conjunto aplicado |
+| Onde o comprovante é gravado | `conjuntos_jogos` | `bolao_apostas` (já existia), com o que foi digitado |
+| Reaproveitar um conjunto | Duplicar e preencher comprovante novo | Aplicar o mesmo conjunto de novo, com outro comprovante |
+| Vínculo aposta ↔ conjunto | Nenhum, de propósito | `conjunto_id` na aposta, nunca serializado ao público |
+
+**O que não muda:** os três campos continuam sendo número, data e horário; o
+comprovante segue **opcional** (sem ele, a tela avisa que aquela aposta fica sem
+prova pública); a página pública continua exatamente como a seção 7 descreve; e
+as regras de consistência da seção 6 (trocar os jogos apaga as apostas e o
+comprovante legado) seguem valendo, pelo mesmo motivo de sempre.
+
+**O `conjunto_id` é uma concessão consciente.** A primeira versão dispensava o
+vínculo porque o que não é gravado não pode vazar, e esta funcionalidade já
+vazou uma vez. Com ele, a proteção deixa de ser estrutural e passa a depender do
+serializador mais o teste-sentinela. A troca foi aceita para que o organizador
+possa reabrir um bolão e corrigir um número digitado errado sem reaplicar tudo.
+A FK usa `ON DELETE SET NULL`: apagar um conjunto não pode apagar a prova de uma
+aposta que foi mesmo feita.
 
 ## 1. Problema
 
@@ -39,8 +74,8 @@ lotérica.
 
 | Decisão | Escolha |
 | --- | --- |
-| Onde mora o comprovante | No conjunto. O conjunto **é** a aposta registrada |
-| Como reaproveitar um conjunto | Duplicando-o e preenchendo um comprovante novo |
+| Onde mora o comprovante | ~~No conjunto~~ → na aplicação do conjunto ao bolão (seção 0) |
+| Como reaproveitar um conjunto | ~~Duplicando-o~~ → aplicando-o de novo, com outro comprovante (seção 0) |
 | "Bolões Terceiros" | Quinto **tipo de estratégia**, ao lado dos quatro atuais |
 | Quantos comprovantes por bolão | Vários — um por conjunto aplicado |
 | Como a página pública mostra | Lista de comprovantes num bloco à parte; jogos seguem em lista única |
@@ -79,17 +114,19 @@ lotérica.
 
 ## 3. Modelo de dados
 
-### 3.1 Comprovante no conjunto (migração aditiva)
+### 3.1 Comprovante no conjunto — revertido (seção 0)
 
-```sql
-ALTER TABLE conjuntos_jogos ADD COLUMN comprovante_numero   TEXT;
-ALTER TABLE conjuntos_jogos ADD COLUMN comprovante_data     TEXT;  -- 'YYYY-MM-DD'
-ALTER TABLE conjuntos_jogos ADD COLUMN comprovante_horario  TEXT;  -- 'HH:MM'
-```
+A migração 0011 acrescentou `comprovante_numero`, `comprovante_data` e
+`comprovante_horario` a `conjuntos_jogos`. A revisão de 2026-12-24 **remove as
+três**: o conjunto volta a ser modelo reutilizável e não guarda comprovante.
 
-Mesmos nomes, tipos e formatos das colunas de `bolao_estrategias` (migrações
-0006 e 0007), para o serializador e a tela reaproveitarem o que já existe. Os
-três são opcionais: um conjunto sem comprovante continua válido.
+A remoção é uma migração nova, não uma alteração da 0011 — a 0011 já foi
+aplicada em staging, e migração aplicada não se reescreve. `ALTER TABLE ... DROP
+COLUMN` basta: nenhuma das três participa de índice ou `CHECK`, então não há
+recriação de tabela e, portanto, nenhum risco de cascata (ver 3.2).
+
+Nada se perde: em produção nenhuma das migrações desta entrega foi aplicada, e
+em staging as colunas só tiveram dados de ensaio, já removidos.
 
 ### 3.2 Tipo `TERCEIROS` (migração com recriação)
 
@@ -144,7 +181,13 @@ Forma deliberadamente paralela à de `jogos` (`id`, `bolao_id`, `ordem`,
 `criado_em`), pelo mesmo motivo: a aplicação de conjuntos vira um mapeamento
 linha a linha.
 
-Sem `conjunto_id`: é cópia, e o vínculo não pode existir (seção 7).
+~~Sem `conjunto_id`: é cópia, e o vínculo não pode existir (seção 7).~~
+
+Revisto em 2026-12-24 (seção 0): a tabela ganha
+`conjunto_id TEXT REFERENCES conjuntos_jogos(id) ON DELETE SET NULL`, para que o
+admin saiba qual aposta veio de qual conjunto e permita corrigir o comprovante
+depois. `serializeAposta` **nunca** o inclui, e o teste-sentinela da seção 7
+passa a provar a ausência também do id.
 
 ## 4. Regra de negócio
 
@@ -222,12 +265,13 @@ Nenhuma rota nova. O que muda:
 
 | Rota | Mudança |
 | --- | --- |
-| `POST /api/conjuntos` | aceita e grava os três campos de comprovante; aceita `tipo: 'TERCEIROS'`; aceita `duplicados` e pode responder 409 |
+| `POST /api/conjuntos` | aceita `tipo: 'TERCEIROS'`; aceita `duplicados` e pode responder 409. ~~Comprovante~~ — removido na seção 0 |
 | `PUT /api/conjuntos/:id` | idem |
-| `GET /api/conjuntos`, `GET /api/conjuntos/:id` | o conjunto serializado passa a trazer o comprovante |
+| `GET /api/conjuntos`, `GET /api/conjuntos/:id` | ~~traz o comprovante~~ — removido na seção 0 |
 | `PUT /api/boloes/:id/jogos` | aceita `duplicados` e pode responder 409 |
 | `PUT /api/boloes/:id/estrategia` | aceita `tipo: 'TERCEIROS'`; deixa de ser chamada pela tela |
-| `POST /api/boloes/:id/jogos/conjuntos` | grava `bolao_apostas` no mesmo batch |
+| `POST /api/boloes/:id/jogos/conjuntos` | grava `bolao_apostas` no mesmo batch. Revisto (seção 0): o corpo passa de `conjunto_ids: [id]` para `conjuntos: [{ id, comprovante_numero, comprovante_data, comprovante_horario }]`, e a aposta recebe o que foi **digitado**, não o que o conjunto guardava |
+| `GET /api/boloes/:id` | devolve `apostas`, cada uma com `conjunto_id`, para a tela permitir corrigir o comprovante |
 | `GET /api/public/boloes/:codigo` | devolve `apostas: [...]` (seção 7) |
 
 `serializeConjunto` ganha os três campos. `TIPOS_ESTRATEGIA`
@@ -240,18 +284,46 @@ faz parte desta entrega.
 
 ### Página 🎲 Conjuntos
 
-- Três campos novos no formulário, abaixo da estratégia: número do comprovante
-  (texto), data (`type="date"`), horário (`type="time"`) — mesmos tipos de
-  input do modal 🎱 Jogos de hoje (`jg-comprovante-*`).
+- ~~Três campos novos no formulário~~ — **removidos na revisão de 2026-12-24**
+  (seção 0). O conjunto não guarda comprovante; os três campos passam para o
+  cadastro do bolão, por conjunto aplicado (ver "Seletor de conjuntos" abaixo).
 - `TERCEIROS` entra no `<select>` de tipo com o rótulo **Bolão de terceiros**.
   Ao escolhê-lo, o campo `cj-dezenas-base` é escondido e seu valor ignorado.
 - Botão **Duplicar** em cada conjunto da lista: abre o formulário preenchido
-  com nome `"<nome> (cópia)"`, mesma loteria, mesma estratégia, mesmos jogos e
-  **os três campos de comprovante em branco**. É o que torna possível
-  reaproveitar um conjunto agora que ele é uma aposta.
+  com nome `"<nome> (cópia)"`, mesma loteria, mesma estratégia e mesmos jogos.
+  Deixa de ser o meio de reaproveitar uma aposta (isso agora é aplicar o mesmo
+  conjunto de novo) e passa a servir para criar uma variação dos jogos.
 - `revalidarJogosConjunto()` já valida o textarea ao vivo em
   `cj-jogos-status`; passa a apontar também as linhas repetidas, como aviso
   (não impede digitar).
+
+### Seletor de conjuntos (revisão de 2026-12-24)
+
+Vale onde quer que o organizador aplique conjuntos: no cadastro de um bolão
+novo e no modal 🎱 Jogos de um bolão existente. Substitui a lista de
+checkboxes de hoje, que cresce sem limite e empurra o resto do formulário para
+fora da tela.
+
+- **Buscar e adicionar um por vez.** Um campo de busca filtra por nome e um
+  botão adiciona o conjunto escolhido à lista abaixo. A busca enxerga **apenas
+  os conjuntos da loteria do bolão**, não arquivados — o mesmo filtro que
+  `atualizarSeletorConjuntos` já aplica hoje. Trocar a loteria do bolão limpa a
+  busca e os já adicionados, porque deixaram de ser elegíveis.
+- **Cada item adicionado mostra** o nome do conjunto, a quantidade de jogos, os
+  três campos de comprovante (número, data, horário) e um botão para remover.
+- **A ordem de adição é a ordem das apostas** (`bolao_apostas.ordem`), como a
+  ordem de marcação era antes.
+- **O comprovante é opcional.** Ao salvar com algum conjunto sem comprovante, a
+  tela avisa que aquela aposta ficará sem prova na página pública e pede
+  confirmação. Cancelar não grava nada.
+- **Reabrir para corrigir.** Num bolão que já tem apostas, a lista vem
+  preenchida a partir de `GET /api/boloes/:id` (que devolve `apostas` com
+  `conjunto_id`), para que um número digitado errado seja corrigido sem
+  reaplicar tudo.
+- **Um mesmo conjunto pode aparecer duas vezes** na lista, com comprovantes
+  diferentes: são duas apostas das mesmas dezenas, em momentos diferentes. Os
+  jogos, porém, são os mesmos — a detecção de repetidos avisa, e o organizador
+  decide remover ou manter, como em qualquer outra aplicação.
 
 ### Modal 🎱 Jogos de um bolão
 
@@ -262,9 +334,10 @@ faz parte desta entrega.
   preview, e o resultado do sorteio.
 - `renderJogosPreview()` passa a marcar as linhas repetidas no preview.
 - `salvarJogosComoConjunto()` lê hoje os campos de estratégia que vão sumir.
-  Passa a criar o conjunto com `tipo: 'SIMPLES'`, sem dezenas-base, sem
-  descrição e sem comprovante, e o toast de sucesso diz que estratégia e
-  comprovante se completam na tela 🎲 Conjuntos.
+  Passa a criar o conjunto com `tipo: 'SIMPLES'`, sem dezenas-base e sem
+  descrição, e o toast de sucesso diz que a estratégia se completa na tela
+  🎲 Conjuntos. (Revisão de 2026-12-24: não há mais comprovante a mencionar
+  aqui — ele pertence à aplicação, não ao conjunto.)
 - Ao salvar jogos, havendo repetidos, um `confirm` mostra as linhas e oferece
   remover ou manter — mesmo texto e mesma mecânica do aviso que já existe na
   aplicação de conjuntos.
@@ -272,9 +345,11 @@ faz parte desta entrega.
 ### Consequência aceita
 
 Um bolão cujos jogos foram digitados à mão, sem aplicar conjunto nenhum, não
-tem comprovante para exibir. É efeito direto de o comprovante nascer no
-conjunto. A saída, quando o organizador quiser a prova pública, é cadastrar
-também o conjunto.
+tem comprovante para exibir. Depois da revisão de 2026-12-24 o motivo mudou — o
+comprovante não nasce mais no conjunto — mas a consequência é a mesma: os campos
+de comprovante vivem no seletor de conjuntos, e sem conjunto aplicado não há
+aposta a registrar. A saída, quando o organizador quiser a prova pública, segue
+sendo cadastrar o conjunto e aplicá-lo.
 
 ### Salvar jogos digitados apaga as apostas registradas
 
