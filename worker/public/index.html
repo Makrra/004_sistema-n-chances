@@ -3276,8 +3276,9 @@ async function arquivarConjunto(id) {
 // --- Inserir de um conjunto, a partir do modal 🎱 Jogos ---
 
 // Reaproveita o mesmo endpoint da criação do bolão, inclusive o diálogo de
-// repetidos do 409. Substitui a lista de jogos do bolão inteira — igual ao que
-// "Salvar jogos" já faz — então o aviso vem antes, quando já há jogos na tela.
+// repetidos do 409. Substitui a lista de jogos do bolão inteira e também os
+// comprovantes, então o aviso vem antes de gravar — depois da escolha, porque
+// só ela diz quantos comprovantes o bolão passará a ter.
 //
 // O `prompt` numerado é deliberado: o modal 🎱 Jogos é montado por template de
 // string e um seletor de múltipla escolha aqui exigiria mais estado do que a
@@ -3287,12 +3288,6 @@ async function inserirDeConjunto(bolaoId) {
   if (!conjuntosCache.length) await carregarConjuntos();
   const disponiveis = conjuntosCache.filter(c => c.loteria === jgBolao.loteria && !c.arquivado_em);
   if (!disponiveis.length) { toast('Nenhum conjunto salvo para essa loteria.', true); return; }
-
-  const jaTemJogos = document.getElementById('jg-jogos-textarea').value
-    .split('\n').some(linha => linha.trim() !== '');
-  if (jaTemJogos && !confirm(
-    'Este bolão já tem jogos. Inserir de um conjunto SUBSTITUI todos eles. Continuar?'
-  )) return;
 
   const opcoes = disponiveis
     .map((c, i) => `${i + 1}. ${c.nome} (${c.total_jogos} jogo(s))`).join('\n');
@@ -3307,12 +3302,43 @@ async function inserirDeConjunto(bolaoId) {
     .map(n => disponiveis[parseInt(n, 10) - 1]?.id).filter(Boolean);
   if (!ids.length) { toast('Nenhum conjunto reconhecido.', true); return; }
 
+  const aviso = avisoAplicarConjuntos(ids.map(id => disponiveis.find(c => c.id === id)));
+  if (aviso && !confirm(aviso)) return;
+
   if (await aplicarConjuntosAoBolao(bolaoId, ids, 'jogos')) {
     // Reabre o modal para mostrar os jogos que acabaram de ser gravados (e
     // recarregar as apostas registradas), em vez do que havia antes.
     closeModal('modal-jogos');
     await abrirJogos(bolaoId);
   }
+}
+
+// O que aplicar os conjuntos escolhidos vai destruir no bolão aberto: os jogos
+// e os comprovantes de aposta. Devolve null quando não há nada a perder.
+function avisoAplicarConjuntos(escolhidos) {
+  const jaTemJogos = document.getElementById('jg-jogos-textarea').value
+    .split('\n').some(linha => linha.trim() !== '');
+  const atuais = jgBolao.apostas.length || (jgBolao.comprovanteLegado ? 1 : 0);
+  const incerto = !atuais && jgBolao.comprovanteIncerto;
+  if (!jaTemJogos && !atuais && !incerto) return null;
+
+  // Mesma regra do servidor: cada conjunto escolhido com algum dos três campos
+  // vira um comprovante.
+  const novos = escolhidos.filter(c =>
+    c.comprovante_numero || c.comprovante_data || c.comprovante_horario).length;
+
+  const partes = [];
+  if (jaTemJogos) partes.push('Este bolão já tem jogos. Inserir de um conjunto SUBSTITUI todos eles.');
+  if (atuais) {
+    partes.push(`Comprovantes de aposta: o bolão tem hoje ${atuais} e passará a ter ${novos}. ` +
+      'Os atuais saem da página pública.');
+  } else if (incerto) {
+    partes.push('Não foi possível verificar se este bolão tem comprovante de aposta. ' +
+      `Se tiver, ele sai da página pública. O bolão passará a ter ${novos}.`);
+  }
+  if (!novos) partes.push('ATENÇÃO: a página pública fica SEM PROVA de aposta.');
+  partes.push('Continuar?');
+  return partes.join('\n\n');
 }
 
 // --- Salvar como conjunto, a partir do modal 🎱 Jogos ---

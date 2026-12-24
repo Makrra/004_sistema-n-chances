@@ -7,7 +7,7 @@ import { newId, nowIso } from '../lib/ids.js';
 import { LOTERIAS, validarJogo } from '../lib/loterias.js';
 import { serializeConjunto } from '../lib/serializers.js';
 import { TIPOS_ESTRATEGIA, TIPO_SEM_DEZENAS_BASE } from '../lib/estrategias.js';
-import { planJogosRepetidos, DUPLICADOS_VALIDOS } from '../lib/conjuntos.js';
+import { planJogosRepetidos, lerDuplicados } from '../lib/conjuntos.js';
 
 // Campo opcional do comprovante: vazio é ausência; preenchido precisa estar no
 // formato que os campos date/time do admin entendem. Fora dele o campo aparece
@@ -17,6 +17,16 @@ function lerFormatado(body, campo, formato, exemplo) {
   if (!valor) return null;
   if (!formato.test(valor)) throw new ApiError(400, `${campo} deve estar no formato ${exemplo}.`);
   return valor;
+}
+
+// Os três campos do comprovante, aparados e validados. Mesma leitura para o
+// conjunto e para o comprovante legado de putEstrategia.
+export function lerComprovante(body) {
+  return {
+    comprovanteNumero: String(body.comprovante_numero || '').trim() || null,
+    comprovanteData: lerFormatado(body, 'comprovante_data', /^\d{4}-\d{2}-\d{2}$/, 'AAAA-MM-DD'),
+    comprovanteHorario: lerFormatado(body, 'comprovante_horario', /^\d{2}:\d{2}$/, 'HH:MM'),
+  };
 }
 
 // Valida e normaliza o corpo de criação/atualização. Lança ApiError na
@@ -47,10 +57,7 @@ function lerCorpo(body) {
   });
   if (erros.length) throw new ApiError(400, erros.join(' | '));
 
-  const duplicados = body.duplicados == null ? 'avisar' : body.duplicados;
-  if (!DUPLICADOS_VALIDOS.includes(duplicados)) {
-    throw new ApiError(400, `duplicados deve ser um de: ${DUPLICADOS_VALIDOS.join(', ')}.`);
-  }
+  const duplicados = lerDuplicados(body.duplicados);
 
   return {
     nome,
@@ -61,9 +68,7 @@ function lerCorpo(body) {
     observacao: body.observacao || null,
     // Na raiz do conjunto, não dentro de `estrategia`: o comprovante não é
     // estratégia, é a prova de que esta aposta foi registrada na lotérica.
-    comprovanteNumero: String(body.comprovante_numero || '').trim() || null,
-    comprovanteData: lerFormatado(body, 'comprovante_data', /^\d{4}-\d{2}-\d{2}$/, 'AAAA-MM-DD'),
-    comprovanteHorario: lerFormatado(body, 'comprovante_horario', /^\d{2}:\d{2}$/, 'HH:MM'),
+    ...lerComprovante(body),
     jogos: jogosInput.map(dezenas => dezenas.map(Number)),
     duplicados,
   };

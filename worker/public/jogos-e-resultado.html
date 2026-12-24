@@ -188,6 +188,7 @@ body {
 </div>
 
 <script>
+// @script-publico — marcador lido por test/publico-formatacao.test.js.
 // ============================================================
 // Cor oficial por loteria ("Paleta jogos" do Manual de Identidade Visual
 // das Loterias CAIXA) — espelha worker/src/lib/loterias.js. Qualquer
@@ -302,6 +303,24 @@ function linhaAposta(a) {
     partes.push(`${rotulo}${destaque(escapeHtml(horario))}`);
   }
   return partes.join(' · ');
+}
+
+// Apostas registradas (um comprovante por linha, na ordem que veio da API). O
+// comprovante único de bolao_estrategias é o legado: só aparece quando o bolão
+// não tem nenhuma aposta. `apostas` pode faltar se o HTML for publicado antes
+// do Worker.
+function blocoComprovantes(apostas, estrategia) {
+  const estilo = 'font-size:.72rem;color:var(--muted);margin-top:10px;padding-top:10px;border-top:1px solid var(--border)';
+  if (apostas && apostas.length) {
+    const linhas = apostas.map(a => `<div style="margin-top:4px">${linhaAposta(a)}</div>`).join('');
+    return `<div style="${estilo}"><div style="font-weight:700">Apostas registradas</div>${linhas}</div>`;
+  }
+  if (!estrategia) return '';
+  const partes = [];
+  if (estrategia.comprovante_numero) partes.push(`Comprovante nº ${destaque(escapeHtml(estrategia.comprovante_numero))}`);
+  if (estrategia.comprovante_data) partes.push(`Realizado em ${destaque(fmtData(estrategia.comprovante_data))}`);
+  if (estrategia.comprovante_horario) partes.push(`às ${destaque(escapeHtml(estrategia.comprovante_horario))}`);
+  return partes.length ? `<div style="${estilo}">${partes.join(' · ')}</div>` : '';
 }
 
 function bolaHtml(numero, loteria, acertou, grande, classeAcerto) {
@@ -467,21 +486,7 @@ async function carregarDetalhe(codigo) {
       htmlResultado += '</div>';
     }
 
-    // Apostas registradas (um comprovante por linha, na ordem que veio da
-    // API). O comprovante único de bolao_estrategias é o legado: só aparece
-    // quando o bolão não tem nenhuma aposta.
-    const estiloComprovante = 'font-size:.72rem;color:var(--muted);margin-top:10px;padding-top:10px;border-top:1px solid var(--border)';
-    let htmlComprovantes = '';
-    if (apostas.length) {
-      const linhas = apostas.map(a => `<div style="margin-top:4px">${linhaAposta(a)}</div>`).join('');
-      htmlComprovantes = `<div style="${estiloComprovante}"><div style="font-weight:700">Apostas registradas</div>${linhas}</div>`;
-    } else if (estrategia) {
-      const partes = [];
-      if (estrategia.comprovante_numero) partes.push(`Comprovante nº ${destaque(escapeHtml(estrategia.comprovante_numero))}`);
-      if (estrategia.comprovante_data) partes.push(`Realizado em ${destaque(fmtData(estrategia.comprovante_data))}`);
-      if (estrategia.comprovante_horario) partes.push(`às ${destaque(escapeHtml(estrategia.comprovante_horario))}`);
-      if (partes.length) htmlComprovantes = `<div style="${estiloComprovante}">${partes.join(' · ')}</div>`;
-    }
+    const htmlComprovantes = blocoComprovantes(apostas, estrategia);
 
     let htmlEstrategia = '';
     if (estrategia) {

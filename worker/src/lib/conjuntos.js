@@ -4,6 +4,7 @@
 // Função pura, sem acesso ao banco: as rotas leem os conjuntos do D1 e
 // entregam prontos. Mesmo padrão de nome dos plan* de negocio.js.
 import { validarJogo } from './loterias.js';
+import { ApiError } from './errors.js';
 
 // Cópia ordenada — a ordem digitada não importa para a identidade do jogo.
 export function normalizarDezenas(dezenas) {
@@ -39,6 +40,15 @@ export function detectarRepetidos(jogos) {
 // Estava em routes/jogos.js sem export; as três rotas que a usam agora
 // importam daqui, para não haver duas listas de valores válidos.
 export const DUPLICADOS_VALIDOS = ['avisar', 'manter', 'remover'];
+
+// Lê o campo `duplicados` do corpo: ausente vale 'avisar', fora da lista é 400.
+export function lerDuplicados(valor) {
+  const duplicados = valor == null ? 'avisar' : valor;
+  if (!DUPLICADOS_VALIDOS.includes(duplicados)) {
+    throw new ApiError(400, `duplicados deve ser um de: ${DUPLICADOS_VALIDOS.join(', ')}.`);
+  }
+  return duplicados;
+}
 
 // Resolve a política de repetidos de um cadastro: devolve `repetidos` quando o
 // chamador deve responder 409, ou a lista de jogos já tratada. Não lança nem

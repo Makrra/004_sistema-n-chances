@@ -2,7 +2,7 @@ import { env } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import { aplicarConjuntos, getEstrategia, getJogos, putEstrategia, putJogos } from '../src/routes/jogos.js';
 import * as conjuntos from '../src/routes/conjuntos.js';
-import { criarBolao } from './fixtures.js';
+import { criarBolao, criarParticipacao, criarUsuario } from './fixtures.js';
 import { ApiError } from '../src/lib/errors.js';
 import { detailPublico } from '../src/routes/public.js';
 
@@ -43,6 +43,36 @@ describe('POST /api/boloes/:id/jogos/conjuntos', () => {
     const { estrategia } = await (await getEstrategia(env, bolaoId)).json();
     expect(estrategia.tipo).toBe('TERCEIROS');
     expect(estrategia.dezenas_base).toBeNull();
+  });
+
+  it('putEstrategia apara o comprovante e trata só espaços como ausência', async () => {
+    const bolaoId = await criarBolao({ loteria: 'quina' });
+    await putEstrategia(env, req({
+      comprovante_numero: '   ', comprovante_data: '  ', comprovante_horario: ' ',
+    }, { method: 'PUT' }), bolaoId);
+    let { estrategia } = await (await getEstrategia(env, bolaoId)).json();
+    expect(estrategia.comprovante_numero).toBeNull();
+    expect(estrategia.comprovante_data).toBeNull();
+    expect(estrategia.comprovante_horario).toBeNull();
+
+    await putEstrategia(env, req({
+      comprovante_numero: ' 111 ', comprovante_data: ' 2026-12-14 ', comprovante_horario: ' 19:32 ',
+    }, { method: 'PUT' }), bolaoId);
+    ({ estrategia } = await (await getEstrategia(env, bolaoId)).json());
+    expect(estrategia.comprovante_numero).toBe('111');
+    expect(estrategia.comprovante_data).toBe('2026-12-14');
+    expect(estrategia.comprovante_horario).toBe('19:32');
+  });
+
+  it.each([
+    ['comprovante_data', '14/12/2026'],
+    ['comprovante_horario', '19h32'],
+  ])('putEstrategia recusa %s fora do formato', async (campo, valor) => {
+    const bolaoId = await criarBolao({ loteria: 'quina' });
+    await expect(putEstrategia(env, req({ [campo]: valor }, { method: 'PUT' }), bolaoId))
+      .rejects.toMatchObject({ status: 400 });
+    const { estrategia } = await (await getEstrategia(env, bolaoId)).json();
+    expect(estrategia).toBeNull();
   });
 
   it('dois conjuntos TERCEIROS dão um bolão TERCEIROS', async () => {
@@ -395,6 +425,12 @@ describe('aplicar conjuntos não vaza nada para a página pública', () => {
     const aplicada = await aplicarConjuntos(env, req({ conjunto_ids: [idUm, idDois] }), bolaoId);
     expect(aplicada.status).toBe(200);
 
+    // Sem participante no bolão, as negativas sobre ele não provariam nada.
+    const telefone = '5584900000001';
+    const participante = 'Participante-sentinela-ccc333';
+    await criarUsuario({ telefone, nome: participante });
+    await criarParticipacao({ bolaoId, telefone, valorTotalCentavos: 987654321 });
+
     // A estratégia gravada realmente caiu no ramo de tipos divergentes: sem
     // isto o teste poderia passar por não ter exercitado o ramo nenhum.
     const { estrategia } = await (await getEstrategia(env, bolaoId)).json();
@@ -415,5 +451,10 @@ describe('aplicar conjuntos não vaza nada para a página pública', () => {
     expect(corpo).not.toContain('sentinela');
     expect(corpo).not.toContain(idUm);
     expect(corpo).not.toContain(idDois);
+    // Nem telefone, nome ou valor de participação (em centavos ou em reais).
+    expect(corpo).not.toContain(telefone);
+    expect(corpo).not.toContain(participante);
+    expect(corpo).not.toContain('987654321');
+    expect(corpo).not.toContain('9876543.21');
   });
 });

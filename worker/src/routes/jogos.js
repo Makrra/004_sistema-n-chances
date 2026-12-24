@@ -8,8 +8,8 @@ import { toCentavos } from '../lib/money.js';
 import { validarJogo } from '../lib/loterias.js';
 import { serializeEstrategia, serializeJogo, serializeResultado } from '../lib/serializers.js';
 import { TIPOS_ESTRATEGIA, TIPO_SEM_DEZENAS_BASE } from '../lib/estrategias.js';
-import { planAplicarConjuntos, planJogosRepetidos, DUPLICADOS_VALIDOS } from '../lib/conjuntos.js';
-import { lerConjuntos } from './conjuntos.js';
+import { planAplicarConjuntos, planJogosRepetidos, lerDuplicados } from '../lib/conjuntos.js';
+import { lerComprovante, lerConjuntos } from './conjuntos.js';
 
 async function getBolaoOrThrow(env, bolaoId) {
   const bolao = await env.DB.prepare(`SELECT * FROM boloes WHERE id=?`).bind(bolaoId).first();
@@ -37,9 +37,7 @@ export async function putEstrategia(env, request, bolaoId) {
     ? JSON.stringify(body.dezenas_base.map(Number))
     : null;
   const descricao = body.descricao || null;
-  const comprovanteNumero = body.comprovante_numero || null;
-  const comprovanteHorario = body.comprovante_horario || null;
-  const comprovanteData = body.comprovante_data || null;
+  const { comprovanteNumero, comprovanteData, comprovanteHorario } = lerComprovante(body);
   const agora = nowIso();
 
   const existente = await env.DB.prepare(`SELECT bolao_id FROM bolao_estrategias WHERE bolao_id=?`).bind(bolaoId).first();
@@ -91,10 +89,7 @@ export async function putJogos(env, request, bolaoId) {
   });
   if (erros.length) throw new ApiError(400, erros.join(' | '));
 
-  const duplicados = body.duplicados == null ? 'avisar' : body.duplicados;
-  if (!DUPLICADOS_VALIDOS.includes(duplicados)) {
-    throw new ApiError(400, `duplicados deve ser um de: ${DUPLICADOS_VALIDOS.join(', ')}.`);
-  }
+  const duplicados = lerDuplicados(body.duplicados);
   // `linhas` do relatório é a posição em jogosInput: não filtrar antes daqui.
   const plano = planJogosRepetidos(jogosInput.map(d => d.map(Number)), duplicados);
   if (!plano.ok) return json({ ok: false, duplicados: plano.repetidos }, 409);
@@ -205,10 +200,7 @@ export async function aplicarConjuntos(env, request, bolaoId) {
   // Validado aqui, e não só na função pura: planAplicarConjuntos trata
   // qualquer valor que não seja 'remover' como "mantém tudo", então um erro de
   // digitação como 'remove' gravaria os repetidos em silêncio.
-  const duplicados = body.duplicados == null ? 'avisar' : body.duplicados;
-  if (!DUPLICADOS_VALIDOS.includes(duplicados)) {
-    throw new ApiError(400, `duplicados deve ser um de: ${DUPLICADOS_VALIDOS.join(', ')}.`);
-  }
+  const duplicados = lerDuplicados(body.duplicados);
 
   const escolhidos = await lerConjuntos(env, ids);
   if (escolhidos.length !== ids.length) {

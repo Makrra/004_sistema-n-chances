@@ -134,10 +134,12 @@ O botão **🎲 Inserir de um conjunto** usa a mesma regra da criação do bolã
 
 1. O sistema mostra os conjuntos da loteria daquele bolão, numerados.
 2. Você digita os números na ordem desejada, separados por vírgula (ex.: `2,1`).
-3. Os jogos do bolão são **substituídos**. Se o bolão já tiver jogos, o sistema
-   pede confirmação antes. Os comprovantes também são substituídos pelos dos
-   conjuntos escolhidos. **Essa confirmação fala só dos jogos, não dos
-   comprovantes**, e não aparece se o campo de jogos estiver vazio.
+3. Os jogos do bolão são **substituídos**, e os comprovantes também, pelos dos
+   conjuntos escolhidos. Depois da escolha, se o bolão já tiver jogos ou
+   comprovante, o sistema pede uma confirmação só: ela diz quantos comprovantes
+   o bolão tem hoje, quantos passará a ter e, se os conjuntos escolhidos não
+   tiverem nenhum, que a página pública fica **sem prova de aposta**.
+   **Cancelar não grava nada.**
 4. Jogos repetidos abrem a pergunta da seção 4.
 5. Terminando, o modal reabre já com os jogos novos.
 
@@ -153,10 +155,9 @@ falsa.
 A tela avisa antes, dizendo quantos comprovantes saem. **Cancelar não grava
 nada.** Para ter os comprovantes de volta, aplique os conjuntos de novo.
 
-Aplicar conjuntos também remove o comprovante antigo, mesmo que os conjuntos
-escolhidos não tenham comprovante nenhum, e **hoje a tela não avisa sobre
-isso**. Antes de aplicar num bolão que já tem comprovante, confira se os
-conjuntos escolhidos têm os seus.
+Aplicar conjuntos também remove os comprovantes anteriores, inclusive o antigo,
+mesmo que os conjuntos escolhidos não tenham comprovante nenhum. A tela avisa
+antes (seção 5.1).
 
 Consequência: um bolão com jogos apenas digitados não tem comprovante para
 exibir. Se o grupo precisa da prova, cadastre a aposta como conjunto e aplique-o.
