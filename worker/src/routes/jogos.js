@@ -102,6 +102,10 @@ export async function putJogos(env, request, bolaoId) {
   const agora = nowIso();
   const statements = [
     env.DB.prepare(`DELETE FROM jogos WHERE bolao_id=?`).bind(bolaoId),
+    // O comprovante só vale como prova enquanto atesta aqueles jogos: jogos
+    // digitados à mão não têm comprovante, então as apostas registradas saem no
+    // mesmo batch em que os jogos são substituídos.
+    env.DB.prepare(`DELETE FROM bolao_apostas WHERE bolao_id=?`).bind(bolaoId),
     ...plano.jogos.map((dezenas, i) => env.DB.prepare(`
       INSERT INTO jogos (id, bolao_id, ordem, dezenas, criado_em) VALUES (?,?,?,?,?)
     `).bind(newId(), bolaoId, i + 1, JSON.stringify(dezenas), agora)),

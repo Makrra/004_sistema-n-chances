@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
-import { aplicarConjuntos, getEstrategia, getJogos, putEstrategia } from '../src/routes/jogos.js';
+import { aplicarConjuntos, getEstrategia, getJogos, putEstrategia, putJogos } from '../src/routes/jogos.js';
 import * as conjuntos from '../src/routes/conjuntos.js';
 import { criarBolao } from './fixtures.js';
 import { ApiError } from '../src/lib/errors.js';
@@ -268,6 +268,36 @@ describe('POST /api/boloes/:id/jogos/conjuntos', () => {
     const p = await criarConjunto({ nome: 'P', jogos: [A] });
     await aplicarConjuntos(env, req({ conjunto_ids: [p] }), bolaoId);
     expect(await apostasDoBolao(bolaoId)).toHaveLength(0);
+  });
+
+  async function bolaoComDuasApostas() {
+    const bolaoId = await criarBolao({ loteria: 'quina' });
+    const p = await criarConjunto({ nome: 'P', jogos: [A], comprovante_numero: '111' });
+    const s = await criarConjunto({ nome: 'S', jogos: [B], comprovante_numero: '222' });
+    await aplicarConjuntos(env, req({ conjunto_ids: [p, s] }), bolaoId);
+    expect(await apostasDoBolao(bolaoId)).toHaveLength(2);
+    return bolaoId;
+  }
+
+  it('salvar jogos digitados apaga as apostas registradas', async () => {
+    const bolaoId = await bolaoComDuasApostas();
+
+    const res = await putJogos(env, req({ jogos: [C] }, { method: 'PUT' }), bolaoId);
+
+    expect(res.status).toBe(200);
+    expect(await apostasDoBolao(bolaoId)).toHaveLength(0);
+    expect(await jogosDoBolao(bolaoId)).toEqual([C]);
+  });
+
+  it('jogos digitados recusados por repetidos não apagam as apostas', async () => {
+    const bolaoId = await bolaoComDuasApostas();
+    const antes = await apostasDoBolao(bolaoId);
+
+    const res = await putJogos(env, req({ jogos: [C, C] }, { method: 'PUT' }), bolaoId);
+
+    expect(res.status).toBe(409);
+    expect(await apostasDoBolao(bolaoId)).toEqual(antes);
+    expect(await jogosDoBolao(bolaoId)).toEqual([A, B]);
   });
 
   it('recusa bolão inexistente com 404', async () => {
