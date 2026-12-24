@@ -1178,6 +1178,18 @@ Ela lê hoje `jg-estrategia-tipo`, `jg-dezenas-base` e `jg-estrategia-desc`, que
 
 `confirm` listando as linhas repetidas, com remover ou manter, reenviando com o campo `duplicados`. Cancelar não grava.
 
+**Os números das linhas precisam ser traduzidos.** `extrairJogosValidos()` pula linhas em branco antes de montar o array enviado, e o `linhas` que o servidor devolve é a posição **nesse array**, não no campo de texto. Sem tradução, a mensagem "linhas 2 e 7" aponta para linhas erradas na tela — e o organizador procura um jogo repetido onde não há. Guarde, ao extrair, o índice original de cada jogo no textarea, e use esse índice ao montar a mensagem.
+
+- [ ] **Step 4b: Consertar os dois chamadores que a Task 5 quebrou**
+
+A Task 5 passou a responder 409 onde antes vinha 200. Dois chamadores existentes não esperam isso, e **não foram previstos neste plano** — foram achados na revisão da Task 5:
+
+1. **`copiarJogosEstrategia` (fluxo 🔁 Replicar, `index.html:1396-1410`)** chama `PUT /boloes/:id/jogos` sem `duplicados` e **ignora o retorno**. Se o bolão de origem tem jogos repetidos mantidos de propósito, o destino agora recebe 409 e fica **sem jogos nenhum, em silêncio** — regressão real, com perda de trabalho do organizador. Passe `duplicados: 'manter'`: replicar é cópia fiel de um bolão que já existe, não é hora de perguntar nada. Passe a checar o erro e avise por toast se falhar.
+
+2. **`salvarJogosComoConjunto` (`index.html`, por volta da linha 3256)** trata **qualquer** 409 como nome duplicado, e com jogos repetidos o pedido de nome reabre indefinidamente até o organizador cancelar. Distinga os dois 409 pelo corpo (`error.body.duplicados` indica jogos repetidos; a mensagem de nome vem em `error.message`) e trate cada um como merece.
+
+Cubra os dois no navegador, não só por leitura: replique um bolão que tenha jogos repetidos e confirme que o destino recebe todos eles.
+
 - [ ] **Step 5: Caçar referências órfãs**
 
 Procure no arquivo inteiro por `jg-estrategia`, `jg-dezenas-base`, `jg-comprovante` e `salvarEstrategia`. Qualquer ocorrência remanescente é um `null` esperando acontecer — incluindo `replicarBolao` e `copiarJogosEstrategia`, que podem tocar esses campos.
