@@ -43,6 +43,11 @@ function lerCorpo(body) {
     dezenasBase,
     descricao: estrategia.descricao || null,
     observacao: body.observacao || null,
+    // Na raiz do conjunto, não dentro de `estrategia`: o comprovante não é
+    // estratégia, é a prova de que esta aposta foi registrada na lotérica.
+    comprovanteNumero: body.comprovante_numero || null,
+    comprovanteData: body.comprovante_data || null,
+    comprovanteHorario: body.comprovante_horario || null,
     jogos: jogosInput.map(dezenas => dezenas.map(Number)),
   };
 }
@@ -102,10 +107,12 @@ export async function criar(env, request) {
     await env.DB.batch([
       env.DB.prepare(`
         INSERT INTO conjuntos_jogos (id, nome, loteria, estrategia_tipo, estrategia_dezenas_base,
-                                     estrategia_descricao, observacao, criado_em)
-        VALUES (?,?,?,?,?,?,?,?)
+                                     estrategia_descricao, observacao, comprovante_numero,
+                                     comprovante_data, comprovante_horario, criado_em)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?)
       `).bind(id, dados.nome, dados.loteria, dados.tipo, dados.dezenasBase,
-        dados.descricao, dados.observacao, agora),
+        dados.descricao, dados.observacao, dados.comprovanteNumero,
+        dados.comprovanteData, dados.comprovanteHorario, agora),
       ...statementsItens(env, id, dados.jogos, agora),
     ]);
   } catch (err) {
@@ -132,10 +139,12 @@ export async function atualizar(env, request, id) {
       env.DB.prepare(`
         UPDATE conjuntos_jogos
         SET nome=?, loteria=?, estrategia_tipo=?, estrategia_dezenas_base=?,
-            estrategia_descricao=?, observacao=?, atualizado_em=?
+            estrategia_descricao=?, observacao=?, comprovante_numero=?,
+            comprovante_data=?, comprovante_horario=?, atualizado_em=?
         WHERE id=?
       `).bind(dados.nome, dados.loteria, dados.tipo, dados.dezenasBase,
-        dados.descricao, dados.observacao, agora, id),
+        dados.descricao, dados.observacao, dados.comprovanteNumero,
+        dados.comprovanteData, dados.comprovanteHorario, agora, id),
       env.DB.prepare(`DELETE FROM conjunto_jogos_itens WHERE conjunto_id=?`).bind(id),
       ...statementsItens(env, id, dados.jogos, agora),
     ]);

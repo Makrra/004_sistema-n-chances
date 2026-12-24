@@ -204,3 +204,64 @@ describe('lerConjuntos', () => {
     expect(lidos[0].id).toBe(a.id);
   });
 });
+
+describe('comprovante do conjunto', () => {
+  it('grava e devolve o comprovante do conjunto', async () => {
+    const res = await conjuntos.criar(env, req({
+      nome: 'Com comprovante', loteria: 'quina',
+      estrategia: { tipo: 'SIMPLES' },
+      comprovante_numero: '1234567890',
+      comprovante_data: '2026-12-14',
+      comprovante_horario: '19:32',
+      jogos: [[1, 2, 3, 4, 5]],
+    }, { url: 'http://t/api/conjuntos' }));
+    const { conjunto } = await res.json();
+    expect(conjunto.comprovante_numero).toBe('1234567890');
+    expect(conjunto.comprovante_data).toBe('2026-12-14');
+    expect(conjunto.comprovante_horario).toBe('19:32');
+
+    const detalhe = await (await conjuntos.detalhe(env, conjunto.id)).json();
+    expect(detalhe.conjunto.comprovante_numero).toBe('1234567890');
+  });
+
+  it('o comprovante é opcional', async () => {
+    const res = await conjuntos.criar(env, req({
+      nome: 'Sem comprovante', loteria: 'quina',
+      estrategia: { tipo: 'SIMPLES' }, jogos: [[1, 2, 3, 4, 5]],
+    }, { url: 'http://t/api/conjuntos' }));
+    const { conjunto } = await res.json();
+    expect(conjunto.comprovante_numero).toBeNull();
+  });
+
+  it('atualizar troca o comprovante', async () => {
+    const criado = await (await conjuntos.criar(env, req({
+      nome: 'Troca', loteria: 'quina', estrategia: { tipo: 'SIMPLES' },
+      comprovante_numero: '111', jogos: [[1, 2, 3, 4, 5]],
+    }, { url: 'http://t/api/conjuntos' }))).json();
+
+    await conjuntos.atualizar(env, req({
+      nome: 'Troca', loteria: 'quina', estrategia: { tipo: 'SIMPLES' },
+      comprovante_numero: '222', comprovante_data: '2026-11-03',
+      comprovante_horario: '08:47', jogos: [[1, 2, 3, 4, 5]],
+    }, { method: 'PUT' }), criado.conjunto.id);
+
+    const detalhe = await (await conjuntos.detalhe(env, criado.conjunto.id)).json();
+    expect(detalhe.conjunto.comprovante_numero).toBe('222');
+    expect(detalhe.conjunto.comprovante_data).toBe('2026-11-03');
+    expect(detalhe.conjunto.comprovante_horario).toBe('08:47');
+  });
+
+  it('a listagem também traz o comprovante', async () => {
+    const criado = await criarValido({
+      nome: 'Listado com comprovante', comprovante_numero: '9876543210',
+      comprovante_data: '2026-10-05', comprovante_horario: '14:08',
+    });
+    const res = await conjuntos.listar(env, new Request('http://t/api/conjuntos'));
+    const { conjuntos: lista } = await res.json();
+    expect(lista.find(c => c.id === criado.id)).toMatchObject({
+      comprovante_numero: '9876543210',
+      comprovante_data: '2026-10-05',
+      comprovante_horario: '14:08',
+    });
+  });
+});
