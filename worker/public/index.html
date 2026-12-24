@@ -3059,8 +3059,8 @@ function desenharConjuntos() {
 }
 
 // Com `duplicar`, o formulário abre preenchido a partir do conjunto `id`, mas
-// como um conjunto novo: nada é gravado até o organizador salvar, e o
-// comprovante vem em branco porque pertence à aposta do original.
+// como um conjunto novo: nada é gravado até o organizador salvar. Serve para
+// criar uma variação dos jogos do original.
 async function abrirFormConjunto(id = null, duplicar = false) {
   let conjunto = null;
   if (id) {
@@ -3069,7 +3069,6 @@ async function abrirFormConjunto(id = null, duplicar = false) {
     conjunto = res.data.conjunto;
   }
   const editando = conjunto && !duplicar;
-  const comprovante = editando ? conjunto : null;
   const nome = conjunto ? conjunto.nome + (duplicar ? ' (cópia)' : '') : '';
   // Mesmo formato do textarea do modal 🎱 Jogos (dezenas com dois dígitos):
   // é o mesmo organizador fazendo a mesma coisa nos dois lugares.
@@ -3110,20 +3109,6 @@ async function abrirFormConjunto(id = null, duplicar = false) {
     <div class="form-group">
       <label class="form-label">Observação (opcional)</label>
       <input class="form-control" id="cj-observacao" value="${conjunto?.observacao ? escapeHtmlAdmin(conjunto.observacao) : ''}">
-    </div>
-    <div class="form-group">
-      <label class="form-label">Nº do comprovante</label>
-      <input class="form-control" id="cj-comprovante-numero" placeholder="Ex: 1234567890" value="${escapeHtmlAdmin(comprovante?.comprovante_numero)}">
-    </div>
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
-      <div class="form-group">
-        <label class="form-label">Data da aposta</label>
-        <input class="form-control" id="cj-comprovante-data" type="date" value="${escapeHtmlAdmin(comprovante?.comprovante_data)}">
-      </div>
-      <div class="form-group">
-        <label class="form-label">Horário da aposta</label>
-        <input class="form-control" id="cj-comprovante-horario" type="time" value="${escapeHtmlAdmin(comprovante?.comprovante_horario)}">
-      </div>
     </div>
     <div class="form-group">
       <label class="form-label">Jogos — um por linha</label>
@@ -3243,11 +3228,6 @@ async function salvarConjunto() {
       descricao: document.getElementById('cj-estrategia-desc').value.trim() || null,
     },
     observacao: document.getElementById('cj-observacao').value.trim() || null,
-    // Na raiz, e sempre enviados: o PUT substitui o conjunto inteiro, então
-    // omitir um deles apagaria o comprovante gravado.
-    comprovante_numero: document.getElementById('cj-comprovante-numero').value.trim() || null,
-    comprovante_data: document.getElementById('cj-comprovante-data').value || null,
-    comprovante_horario: document.getElementById('cj-comprovante-horario').value || null,
     jogos,
   };
 
@@ -3344,9 +3324,9 @@ function avisoAplicarConjuntos(escolhidos) {
 // --- Salvar como conjunto, a partir do modal 🎱 Jogos ---
 
 // Guarda como conjunto os jogos que estão NA TELA do modal, mesmo que ainda não
-// tenham sido salvos no bolão. Nasce como jogos avulsos e sem comprovante: os
-// dois se completam na tela 🎲 Conjuntos. A loteria é a do bolão; o organizador
-// não a escolhe aqui.
+// tenham sido salvos no bolão. Nasce como jogos avulsos: a estratégia se
+// completa na tela 🎲 Conjuntos. A loteria é a do bolão; o organizador não a
+// escolhe aqui.
 async function salvarJogosComoConjunto() {
   if (!jgBolao) return;
   const lidos = extrairJogosValidos(); // já avisa por toast se algo é inválido
@@ -3379,7 +3359,7 @@ async function salvarJogosComoConjunto() {
     }
     if (res.error) { toast('Erro ao salvar o conjunto: ' + res.error.message, true); return; }
     conjuntosCache = [];
-    toast(`Conjunto "${nome}" salvo com ${res.data.conjunto.total_jogos} jogo(s). Complete estratégia e comprovante em 🎲 Conjuntos.`);
+    toast(`Conjunto "${nome}" salvo com ${res.data.conjunto.total_jogos} jogo(s). Complete a estratégia em 🎲 Conjuntos.`);
     return;
   }
 }
