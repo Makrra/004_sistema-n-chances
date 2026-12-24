@@ -1552,6 +1552,12 @@ async function abrirJogos(bolaoId) {
   const modal = document.getElementById('modal-jogos-content');
   modal.innerHTML = '<div class="loading"><div class="spinner"></div>Carregando...</div>';
   openModal('modal-jogos');
+  // Zerado JÁ, antes de qualquer await: enquanto o bolão carrega (e, se houver
+  // conjunto arquivado, enquanto `resolverConjuntosFaltantes` vai ao servidor),
+  // a lista ainda seria a do bolão aberto antes. Um clique em "Aplicar
+  // conjuntos" nesse intervalo gravaria os conjuntos do bolão anterior neste.
+  // Com a lista vazia, o botão só responde "adicione ao menos um conjunto".
+  conjuntosAdicionados.jg = [];
 
   const [bolaoRes, estRes, jogosRes, resRes] = await Promise.all([
     api.get(`/boloes/${bolaoId}`),
@@ -1771,7 +1777,13 @@ async function salvarJogos() {
   // aplicados precisa refletir isso, senão continua exibindo comprovantes que
   // não existem mais (e o que for digitado neles não corresponde a nada). Volta
   // ao estado real do bolão — agora sem nenhum conjunto aplicado.
-  atualizarSeletorConjuntos('jg', conjuntosAplicadosDoBolao(bolao));
+  //
+  // `prepararSeletorConjuntos`, e não `atualizarSeletorConjuntos`: "Salvar como
+  // conjunto" zera `conjuntosCache`, e sem recarregá-lo o bloco diria "Nenhum
+  // conjunto salvo para essa loteria." — falso, e sem busca nem botão Adicionar
+  // até reabrir o modal. O toast de sucesso já saiu acima, e nada depois disto
+  // depende da ordem, então o await não embaralha a tela.
+  await prepararSeletorConjuntos('jg', conjuntosAplicadosDoBolao(bolao));
 
   // Tirou repetidos: o campo passa a mostrar o que de fato ficou gravado.
   if (corpo.duplicados === 'remover') {
