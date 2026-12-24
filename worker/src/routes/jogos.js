@@ -7,6 +7,7 @@ import { newId, nowIso } from '../lib/ids.js';
 import { toCentavos } from '../lib/money.js';
 import { validarJogo } from '../lib/loterias.js';
 import { serializeEstrategia, serializeJogo, serializeResultado } from '../lib/serializers.js';
+import { TIPOS_ESTRATEGIA, TIPO_SEM_DEZENAS_BASE } from '../lib/estrategias.js';
 import { planAplicarConjuntos } from '../lib/conjuntos.js';
 import { lerConjuntos } from './conjuntos.js';
 
@@ -28,10 +29,11 @@ export async function putEstrategia(env, request, bolaoId) {
   await getBolaoOrThrow(env, bolaoId);
   const body = await readJson(request);
   const tipo = body.tipo || 'SIMPLES';
-  if (!['SIMPLES', 'DESDOBRAMENTO', 'FECHAMENTO', 'SURPRESINHA'].includes(tipo)) {
+  if (!TIPOS_ESTRATEGIA.includes(tipo)) {
     throw new ApiError(400, 'Tipo de estratégia inválido.');
   }
-  const dezenasBase = Array.isArray(body.dezenas_base) && body.dezenas_base.length
+  const dezenasBase = tipo !== TIPO_SEM_DEZENAS_BASE
+    && Array.isArray(body.dezenas_base) && body.dezenas_base.length
     ? JSON.stringify(body.dezenas_base.map(Number))
     : null;
   const descricao = body.descricao || null;

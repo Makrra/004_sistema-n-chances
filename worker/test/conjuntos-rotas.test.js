@@ -78,6 +78,27 @@ describe('POST /api/conjuntos', () => {
     const outro = await criarValido({ loteria: 'mega-sena', jogos: [[1, 2, 3, 4, 5, 6]] });
     expect(outro.loteria).toBe('mega-sena');
   });
+
+  it('aceita o tipo TERCEIROS', async () => {
+    const res = await conjuntos.criar(env, req({
+      nome: 'Bolão do escritório', loteria: 'quina',
+      estrategia: { tipo: 'TERCEIROS' },
+      jogos: [[1, 2, 3, 4, 5]],
+    }, { url: 'http://t/api/conjuntos' }));
+    const { conjunto } = await res.json();
+    expect(conjunto.estrategia.tipo).toBe('TERCEIROS');
+  });
+
+  it('descarta dezenas-base quando o tipo é TERCEIROS', async () => {
+    const res = await conjuntos.criar(env, req({
+      nome: 'Terceiros com base', loteria: 'quina',
+      estrategia: { tipo: 'TERCEIROS', dezenas_base: [1, 2, 3, 4, 5, 6] },
+      jogos: [[1, 2, 3, 4, 5]],
+    }, { url: 'http://t/api/conjuntos' }));
+    expect(res.status).toBe(200);
+    const { conjunto } = await res.json();
+    expect(conjunto.estrategia.dezenas_base).toBeNull();
+  });
 });
 
 describe('GET /api/conjuntos', () => {

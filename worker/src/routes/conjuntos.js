@@ -6,8 +6,7 @@ import { ApiError, classifyD1Error } from '../lib/errors.js';
 import { newId, nowIso } from '../lib/ids.js';
 import { LOTERIAS, validarJogo } from '../lib/loterias.js';
 import { serializeConjunto } from '../lib/serializers.js';
-
-const TIPOS_ESTRATEGIA = ['SIMPLES', 'DESDOBRAMENTO', 'FECHAMENTO', 'SURPRESINHA'];
+import { TIPOS_ESTRATEGIA, TIPO_SEM_DEZENAS_BASE } from '../lib/estrategias.js';
 
 // Valida e normaliza o corpo de criação/atualização. Lança ApiError na
 // primeira coisa errada — o organizador corrige uma por vez, e é o que o
@@ -21,7 +20,8 @@ function lerCorpo(body) {
   const tipo = estrategia.tipo || 'SIMPLES';
   if (!TIPOS_ESTRATEGIA.includes(tipo)) throw new ApiError(400, 'Tipo de estratégia inválido.');
 
-  const dezenasBase = Array.isArray(estrategia.dezenas_base) && estrategia.dezenas_base.length
+  const dezenasBase = tipo !== TIPO_SEM_DEZENAS_BASE
+    && Array.isArray(estrategia.dezenas_base) && estrategia.dezenas_base.length
     ? JSON.stringify(estrategia.dezenas_base.map(Number))
     : null;
 

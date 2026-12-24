@@ -32,6 +32,26 @@ async function jogosDoBolao(bolaoId) {
 }
 
 describe('POST /api/boloes/:id/jogos/conjuntos', () => {
+  it('putEstrategia aceita TERCEIROS e descarta dezenas-base', async () => {
+    const bolaoId = await criarBolao({ loteria: 'quina' });
+    const res = await putEstrategia(env, req({
+      tipo: 'TERCEIROS', dezenas_base: [1, 2, 3],
+    }, { method: 'PUT' }), bolaoId);
+    expect(res.status).toBe(200);
+    const { estrategia } = await (await getEstrategia(env, bolaoId)).json();
+    expect(estrategia.tipo).toBe('TERCEIROS');
+    expect(estrategia.dezenas_base).toBeNull();
+  });
+
+  it('dois conjuntos TERCEIROS dão um bolão TERCEIROS', async () => {
+    const bolaoId = await criarBolao({ loteria: 'quina' });
+    const p = await criarConjunto({ nome: 'T1', jogos: [A], tipo: 'TERCEIROS' });
+    const s = await criarConjunto({ nome: 'T2', jogos: [B], tipo: 'TERCEIROS' });
+    await aplicarConjuntos(env, req({ conjunto_ids: [p, s] }), bolaoId);
+    const { estrategia } = await (await getEstrategia(env, bolaoId)).json();
+    expect(estrategia.tipo).toBe('TERCEIROS');
+  });
+
   it('grava os jogos dos conjuntos na ordem escolhida', async () => {
     const bolaoId = await criarBolao({ loteria: 'quina' });
     const primeiro = await criarConjunto({ nome: 'Primeiro', jogos: [A, B] });
