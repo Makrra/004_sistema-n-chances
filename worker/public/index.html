@@ -1606,9 +1606,19 @@ async function abrirJogos(bolaoId) {
     <div style="display:flex;gap:6px;margin-bottom:16px;flex-wrap:wrap">
       <button class="btn btn-sm" style="background:var(--green);color:#fff" onclick="salvarJogos()">Salvar jogos</button>
       <button class="btn btn-sm" style="background:var(--accent2);color:var(--info)" onclick="copiarJogos()">Copiar jogos</button>
-      <button class="btn btn-sm" style="background:var(--accent2);color:var(--info)" onclick="inserirDeConjunto('${b.id}')">🎲 Inserir de um conjunto</button>
       <button class="btn btn-sm" style="background:var(--accent2);color:var(--info)" onclick="salvarJogosComoConjunto()">💾 Salvar como conjunto</button>
     </div>
+
+    <div class="divider"></div>
+    <div class="section-title" style="font-size:.8rem;font-weight:700;color:var(--muted);margin:12px 0 8px">🎲 CONJUNTOS APLICADOS E COMPROVANTES</div>
+    <div style="font-size:.75rem;color:var(--muted);margin-bottom:8px">
+      Os conjuntos abaixo são os que já estão aplicados neste bolão, com os comprovantes de cada aposta.
+      Corrija o que precisar (ou adicione/remova conjuntos) e clique em <b>Aplicar conjuntos</b>.
+      Aplicar SUBSTITUI os jogos e os comprovantes do bolão.
+    </div>
+    <div id="jg-conjuntos"></div>
+    <button class="btn btn-sm" style="background:var(--green);color:#fff;margin:10px 0 16px"
+            onclick="aplicarConjuntosDoModalJogos('${b.id}')">🎲 Aplicar conjuntos</button>
 
     <div class="divider"></div>
     <div class="section-title" style="font-size:.8rem;font-weight:700;color:var(--muted);margin:12px 0 8px">RESULTADO DO SORTEIO</div>
@@ -1640,6 +1650,36 @@ async function abrirJogos(bolaoId) {
   `;
   renderJogosPreview();
   renderFaixas();
+  // Abrir o modal NÃO grava nada: o seletor só mostra o que já está no bolão. A
+  // gravação acontece exclusivamente no botão "Aplicar conjuntos".
+  await prepararSeletorConjuntos('jg', conjuntosAplicadosDoBolao(jgBolao));
+}
+
+// Reconstrói a lista de conjuntos aplicados a partir das apostas gravadas, para
+// que reabrir o bolão mostre os comprovantes prontos para corrigir.
+//
+// `POST /boloes/:id/jogos/conjuntos` grava UMA aposta por conjunto aplicado que
+// tenha comprovante, na ordem da lista, com o `conjunto_id` de origem. Então um
+// item por aposta devolve exatamente a lista aplicada — sem agrupar apostas de
+// mesmo `conjunto_id`, porque o mesmo conjunto pode ter sido aplicado duas vezes
+// (duas apostas das mesmas dezenas) e cada uma tem o seu comprovante.
+//
+// Duas lacunas conhecidas, ambas por não existir o que ler:
+//  - conjunto aplicado SEM nenhum dos três campos não vira aposta, então não
+//    aparece aqui (o organizador precisa adicioná-lo de novo para reaplicar);
+//  - aposta com `conjunto_id` nulo é de jogos manuais ou de bolão antigo: fica
+//    de fora da lista e NÃO é transformada em conjunto. Ela segue intacta até
+//    que o organizador aplique conjuntos de propósito — que é o que o aviso de
+//    `avisoAplicarConjuntos` conta antes de gravar.
+function conjuntosAplicadosDoBolao(bolao) {
+  return (bolao?.apostas || [])
+    .filter(a => a.conjunto_id)
+    .map(a => ({
+      id: a.conjunto_id,
+      comprovante_numero: a.comprovante_numero || '',
+      comprovante_data: a.comprovante_data || '',
+      comprovante_horario: a.comprovante_horario || '',
+    }));
 }
 
 function escapeHtmlAdmin(s) {
@@ -2018,7 +2058,7 @@ function replicarBolao(id) {
   replicarOrigemId = id;
   openModal('modal-novo-bolao');
   prepararSeletorConjuntos('nb');
-  toast('Dados carregados — ajuste o que precisar. Se marcar um conjunto, ele substitui os jogos replicados.');
+  toast('Dados carregados — ajuste o que precisar. Se adicionar conjuntos, eles substituem os jogos replicados.');
 }
 
 async function salvarEdicaoBolao() {
@@ -3261,45 +3301,34 @@ async function arquivarConjunto(id) {
   await carregarConjuntos();
 }
 
-// --- Inserir de um conjunto, a partir do modal 🎱 Jogos ---
+// --- Aplicar conjuntos a partir do modal 🎱 Jogos ---
 
-// Reaproveita o mesmo endpoint da criação do bolão, inclusive o diálogo de
-// repetidos do 409. Substitui a lista de jogos do bolão inteira e também os
-// comprovantes, então o aviso vem antes de gravar — depois da escolha, porque
-// só ela diz quantos comprovantes o bolão passará a ter.
+// Um caminho só para aplicar conjuntos: o mesmo seletor com busca e campos de
+// comprovante do modal "Novo Bolão", aqui com o prefixo `jg` e já preenchido com
+// os conjuntos que o bolão tem (ver `conjuntosAplicadosDoBolao`). O `prompt`
+// numerado que existia aqui saiu: dois caminhos para a mesma operação, um deles
+// sem onde digitar comprovante, era exatamente o que impedia corrigir o número.
 //
-// O `prompt` numerado é deliberado: o modal 🎱 Jogos é montado por template de
-// string e um seletor de múltipla escolha aqui exigiria mais estado do que a
-// operação merece. O seletor confortável vive na página Conjuntos.
-async function inserirDeConjunto(bolaoId) {
+// Aplicar SUBSTITUI jogos e apostas do bolão, então nada é gravado sem este
+// clique: abrir o modal e fechá-lo não toca em aposta nenhuma.
+async function aplicarConjuntosDoModalJogos(bolaoId) {
   if (!jgBolao) return;
-  if (!conjuntosCache.length) await carregarConjuntos();
-  const disponiveis = conjuntosCache.filter(c => c.loteria === jgBolao.loteria && !c.arquivado_em);
-  if (!disponiveis.length) { toast('Nenhum conjunto salvo para essa loteria.', true); return; }
+  const escolhidos = conjuntosEscolhidos('jg');
+  if (!escolhidos.length) {
+    toast('Adicione ao menos um conjunto antes de aplicar.', true);
+    return;
+  }
+  const erro = erroComprovantesConjuntos(escolhidos);
+  if (erro) { toast(erro, true); return; }
 
-  const opcoes = disponiveis
-    .map((c, i) => `${i + 1}. ${c.nome} (${c.total_jogos} jogo(s))`).join('\n');
-  const resposta = prompt(
-    `Conjuntos disponíveis:\n\n${opcoes}\n\n` +
-    'Digite os números na ordem desejada, separados por vírgula (ex.: 2,1).\n' +
-    'ATENÇÃO: isto substitui todos os jogos atuais do bolão.'
-  );
-  if (resposta == null) return;
-
-  // O endpoint espera apostas, não ids: aqui não há onde digitar comprovante, e
-  // os três campos são opcionais — vão nulos, e o aviso diz quantas apostas
-  // ficam sem prova.
-  const escolhidos = resposta.split(/[\s,;]+/).filter(Boolean)
-    .map(n => disponiveis[parseInt(n, 10) - 1]?.id).filter(Boolean)
-    .map(id => ({ id, comprovante_numero: null, comprovante_data: null, comprovante_horario: null }));
-  if (!escolhidos.length) { toast('Nenhum conjunto reconhecido.', true); return; }
-
+  // O MESMO aviso único da criação, agora com um bolão na tela: conta jogos
+  // substituídos, comprovantes perdidos e apostas que ficariam sem prova.
   const aviso = avisoAplicarConjuntos(escolhidos);
   if (aviso && !confirm(aviso)) return;
 
   if (await aplicarConjuntosAoBolao(bolaoId, escolhidos, 'jogos')) {
-    // Reabre o modal para mostrar os jogos que acabaram de ser gravados (e
-    // recarregar as apostas registradas), em vez do que havia antes.
+    // Reabre o modal para mostrar os jogos e comprovantes que acabaram de ser
+    // gravados, em vez do que havia antes.
     closeModal('modal-jogos');
     await abrirJogos(bolaoId);
   }
@@ -3328,7 +3357,7 @@ function avisoAplicarConjuntos(escolhidos, bolaoAberto = true) {
   // Um `confirm` só: os três avisos (jogos substituídos, comprovantes perdidos e
   // apostas sem prova) empilhados viram três caixas que ninguém lê.
   const partes = [];
-  if (jaTemJogos) partes.push('Este bolão já tem jogos. Inserir de um conjunto SUBSTITUI todos eles.');
+  if (jaTemJogos) partes.push('Este bolão já tem jogos. Aplicar conjuntos SUBSTITUI todos eles.');
   if (atuais) {
     partes.push(`Comprovantes de aposta: o bolão tem hoje ${atuais} e passará a ter ${novos}. ` +
       'Os atuais saem da página pública.');
@@ -3389,31 +3418,54 @@ async function salvarJogosComoConjunto() {
   }
 }
 
-// --- Seletor de conjuntos no modal de novo bolão ---
+// --- Seletor de conjuntos (modal de novo bolão e modal 🎱 Jogos) ---
+//
+// O mesmo bloco serve às duas telas, distinguidas pelo prefixo dos ids: `nb` na
+// criação do bolão, `jg` no modal 🎱 Jogos.
 
 // A ordem de adição é a ordem em que os jogos entram no bolão, então é guardada
 // à parte: a ordem do DOM não diz em que sequência o organizador adicionou os
 // conjuntos. Cada item é uma APOSTA — `{ id, comprovante_* }` — e o mesmo
 // conjunto pode aparecer duas vezes (duas apostas das mesmas dezenas, em
 // momentos diferentes), por isso a chave do item é a posição, nunca o id.
-const conjuntosAdicionados = { nb: [] };
+const conjuntosAdicionados = { nb: [], jg: [] };
+
+// Limite do servidor (MAX_CONJUNTOS_POR_APLICACAO em worker/src/routes/jogos.js),
+// repetido aqui para o 400 não aparecer só depois do bolão criado.
+const MAX_CONJUNTOS_POR_APLICACAO = 20;
+
+// De onde sai a loteria em cada tela: no modal de novo bolão é o select do
+// formulário; no modal 🎱 Jogos é o bolão aberto, que não dá para trocar.
+function loteriaDoSeletor(prefixo = 'nb') {
+  const select = document.getElementById(`${prefixo}-loteria`);
+  if (select) return select.value;
+  return prefixo === 'jg' ? jgBolao?.loteria : undefined;
+}
 
 function conjuntosDisponiveis(prefixo = 'nb') {
-  const loteria = document.getElementById(`${prefixo}-loteria`)?.value;
+  const loteria = loteriaDoSeletor(prefixo);
   // Os conjuntos da loteria do bolão, e só eles: o servidor recusa os outros
   // com um 400 que a tela não teria como explicar.
   return conjuntosCache.filter(c => c.loteria === loteria && !c.arquivado_em);
 }
 
-function atualizarSeletorConjuntos(prefixo = 'nb') {
+// `iniciais` preenche a lista de adicionados ao montar o bloco: é por onde o
+// modal 🎱 Jogos devolve à tela os conjuntos que o bolão já tem. Sem ela (a
+// criação, e toda troca de loteria) o bloco nasce vazio.
+function atualizarSeletorConjuntos(prefixo = 'nb', iniciais = null) {
   const alvo = document.getElementById(`${prefixo}-conjuntos`);
   if (!alvo) return;
   // Trocar a loteria esvazia busca e adicionados: eles deixaram de ser
   // elegíveis. Reconstruir o bloco inteiro já zera o campo de busca.
-  conjuntosAdicionados[prefixo] = [];
+  conjuntosAdicionados[prefixo] = (iniciais || []).map(item => ({ ...item }));
 
   if (!conjuntosDisponiveis(prefixo).length) {
-    alvo.innerHTML = '<div class="card-sub">Nenhum conjunto salvo para essa loteria.</div>';
+    // Sem conjunto elegível não há o que adicionar, mas os já aplicados
+    // continuam na tela: só o conjunto de origem foi arquivado ou apagado, e os
+    // comprovantes gravados seguem editáveis.
+    alvo.innerHTML = '<div class="card-sub">Nenhum conjunto salvo para essa loteria.</div>'
+      + (conjuntosAdicionados[prefixo].length ? `<div id="${prefixo}-conj-lista" style="margin-top:8px"></div>` : '');
+    renderConjuntosAdicionados(prefixo);
     return;
   }
   alvo.innerHTML = `
@@ -3448,7 +3500,12 @@ function adicionarConjunto(prefixo = 'nb') {
   const select = document.getElementById(`${prefixo}-conj-opcoes`);
   const id = select?.value;
   if (!id) { toast('Escolha um conjunto na lista.', true); return; }
-  (conjuntosAdicionados[prefixo] ||= []).push({
+  const lista = (conjuntosAdicionados[prefixo] ||= []);
+  if (lista.length >= MAX_CONJUNTOS_POR_APLICACAO) {
+    toast(`Máximo de ${MAX_CONJUNTOS_POR_APLICACAO} conjuntos por aplicação. Remova um para adicionar outro.`, true);
+    return;
+  }
+  lista.push({
     id, comprovante_numero: '', comprovante_data: '', comprovante_horario: '',
   });
   renderConjuntosAdicionados(prefixo);
@@ -3514,6 +3571,11 @@ function conjuntosEscolhidos(prefixo = 'nb') {
 // quando está tudo certo.
 function erroComprovantesConjuntos(escolhidos) {
   const problemas = [];
+  // Mesmo limite do servidor: `adicionarConjunto` já barra, isto é a rede de
+  // segurança de uma lista montada por outro caminho (restaurada de um bolão).
+  if (escolhidos.length > MAX_CONJUNTOS_POR_APLICACAO) {
+    problemas.push(`Escolha no máximo ${MAX_CONJUNTOS_POR_APLICACAO} conjuntos por vez (há ${escolhidos.length}).`);
+  }
   escolhidos.forEach((item, i) => {
     const nome = conjuntosCache.find(x => x.id === item.id)?.nome || 'conjunto';
     const rotulo = `${i + 1}. "${nome}"`;
@@ -3527,9 +3589,9 @@ function erroComprovantesConjuntos(escolhidos) {
   return problemas.length ? problemas.join(' ') : null;
 }
 
-async function prepararSeletorConjuntos(prefixo = 'nb') {
+async function prepararSeletorConjuntos(prefixo = 'nb', iniciais = null) {
   if (!conjuntosCache.length) await carregarConjuntos();
-  atualizarSeletorConjuntos(prefixo);
+  atualizarSeletorConjuntos(prefixo, iniciais);
 }
 
 // Chama o endpoint e, no 409, pergunta o que fazer com os jogos repetidos.
