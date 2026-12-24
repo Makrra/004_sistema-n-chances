@@ -38,12 +38,15 @@ comando devolve uma coluna apagada ou um dado sobrescrito. Por isso:
 
 **Sobre a 0014:** é só `DROP COLUMN` mais `ADD COLUMN` (e um índice). Não recria
 tabela, portanto não pede o cuidado com cascata que a 0012 exigiu. As colunas
-apagadas nascem na 0011, desta mesma entrega: em produção, onde nenhuma das
-quatro foi aplicada, não há dado a perder.
+apagadas nascem na 0011, desta mesma entrega. Anotação de 2026-12-24: nenhuma
+das quatro havia sido aplicada em produção, e nesse caso não há dado a perder
+lá. Confirme com o `migrations list` abaixo.
 
 **As quatro precisam estar aplicadas no D1 remoto antes de o código novo
 entrar.** O `migrations apply` aplica as pendentes em ordem. Sem a 0014, aplicar
-conjuntos a um bolão falha (`conjunto_id` não existe).
+a um bolão conjuntos **com comprovante** falha (`conjunto_id` não existe). Sem
+comprovante nenhum a aplicação funciona, então um teste desse tipo não prova que
+a 0014 foi aplicada.
 
 Antes de migrar cada ambiente, confira o que está pendente (de dentro de
 `worker/`):
@@ -71,9 +74,15 @@ existe.
 
 ### Ensaio em staging (obrigatório antes de produção)
 
-**0012: já ensaiada.** O ensaio em staging confirmou que os itens dos conjuntos
-sobrevivem à recriação. O staging já tem as migrações até a 0013; falta a 0014 e
-o código que a acompanha.
+> **Anotação de 2026-12-24** (registro do desenvolvimento, não verificação feita
+> na hora de publicar): a 0012 foi ensaiada em staging, com os itens dos
+> conjuntos sobrevivendo à recriação, e o staging tinha as migrações até a 0013.
+> As contagens desse ensaio não estão registradas no repositório.
+
+**Antes de seguir**, confirme o que está pendente no staging com
+`wrangler d1 migrations list` (comando acima). Os passos abaixo supõem que só
+falta a 0014; se a 0012 ainda estiver pendente, garanta antes que há dados de
+teste (um conjunto com jogos e um bolão com estratégia e comprovante).
 
 - [ ] `npm run db:backup:staging`
 - [ ] Anotar as contagens:
@@ -82,7 +91,7 @@ o código que a acompanha.
 npx wrangler d1 execute n-chances-db-staging --remote --env staging --command "SELECT (SELECT COUNT(*) FROM conjuntos_jogos) AS conjuntos, (SELECT COUNT(*) FROM conjunto_jogos_itens) AS itens, (SELECT COUNT(*) FROM bolao_estrategias) AS estrategias"
 ```
 
-- [ ] Aplicar a 0014 e repetir a consulta: as três contagens têm de ser
+- [ ] Aplicar as pendentes e repetir a consulta: as três contagens têm de ser
       **iguais** às anotadas.
 - [ ] Publicar o Worker em staging logo em seguida (o código anterior deste
       branch não grava conjuntos sem as colunas apagadas) e testar: criar um
@@ -132,7 +141,12 @@ staging.
 
 ### Depois de publicar: cuidado com rollback
 
-O Worker anterior funciona com o esquema novo, mas não conhece `bolao_apostas`:
+**No staging, não faça rollback para uma versão anterior deste branch:** ela
+grava as colunas que a 0014 apagou, e criar ou editar conjuntos falha. Corrija
+para frente e publique de novo.
+
+Em **produção**, o Worker anterior funciona com o esquema novo, mas não conhece
+`bolao_apostas`:
 os comprovantes novos somem da página pública enquanto ele estiver no ar, e
 **trocar jogos nele não apaga as apostas**. Ao republicar a versão nova, elas
 reapareceriam sobre jogos que não são os delas. Se houve rollback, reaplique os

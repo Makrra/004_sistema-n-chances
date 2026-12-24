@@ -31,6 +31,28 @@ async function inserirAposta(bolaoId, {
     new Date().toISOString()).run();
 }
 
+// Envolve env.DB para guardar as linhas que cada consulta traz do banco. O
+// serializador descarta colunas extras, então a resposta HTTP não mostra se a
+// consulta as buscou: só olhando as linhas cruas.
+function espiarLinhas(envReal) {
+  const linhas = [];
+  const envolver = stmt => ({
+    bind: (...args) => envolver(stmt.bind(...args)),
+    all: async () => {
+      const res = await stmt.all();
+      linhas.push(...res.results);
+      return res;
+    },
+    first: async () => {
+      const row = await stmt.first();
+      if (row) linhas.push(row);
+      return row;
+    },
+  });
+  const DB = { prepare: sql => envolver(envReal.DB.prepare(sql)) };
+  return { envEspiao: { ...envReal, DB }, linhas };
+}
+
 const A = [1, 2, 3, 4, 5];
 
 describe('GET /api/public/boloes/:codigo — apostas registradas', () => {
@@ -90,6 +112,22 @@ describe('GET /api/public/boloes/:codigo — apostas registradas', () => {
     expect(Object.keys(JSON.parse(texto).apostas[0])).toEqual([
       'comprovante_numero', 'comprovante_data', 'comprovante_horario',
     ]);
+  });
+
+  // Primeira camada de privacidade, testada à parte do serializador: trocar o
+  // SELECT da rota por SELECT * tem de deixar este teste vermelho.
+  it('a consulta pública não busca o conjunto_id no banco', async () => {
+    const bolaoId = await criarBolao({ loteria: 'quina' });
+    await env.DB.prepare(`UPDATE boloes SET codigo=? WHERE id=?`).bind('QN-88880014', bolaoId).run();
+    const p = await criarConjunto({ nome: 'Origem', jogos: [A] });
+    await aplicarConjuntos(env, req({ conjuntos: [{ id: p, comprovante_numero: '111' }] }), bolaoId);
+
+    const { envEspiao, linhas } = espiarLinhas(env);
+    await detailPublico(envEspiao, 'QN-88880014');
+
+    // Âncora: sem ela o teste passaria se o espião não visse linha nenhuma.
+    expect(linhas.filter(l => l.comprovante_numero === '111')).toHaveLength(1);
+    expect(linhas.filter(l => 'conjunto_id' in l)).toEqual([]);
   });
 });
 

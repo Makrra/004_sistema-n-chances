@@ -125,10 +125,13 @@ Regras:
 - As dezenas-base só são levadas para o bolão quando **um único** conjunto é
   aplicado. Com vários, elas seriam misturadas sem sentido.
 
-### Jogos repetidos entre conjuntos
+### Jogos repetidos na aplicação
 
-Se o mesmo jogo aparece em mais de um conjunto marcado, o sistema mostra quais
-são e em quais conjuntos estão, e pergunta o que fazer:
+Os repetidos são procurados na sequência de todos os jogos dos conjuntos
+adicionados, um após o outro: vale tanto para jogos repetidos entre conjuntos
+diferentes quanto dentro de um mesmo conjunto (ou do mesmo conjunto adicionado
+duas vezes). Se houver, o sistema mostra quais são e em quais conjuntos estão, e
+pergunta o que fazer:
 
 - **OK**: mantém uma só cópia de cada jogo repetido.
 - **Cancelar**: mantém todos como estão, repetidos.
@@ -268,6 +271,8 @@ de cometer nesta funcionalidade, e ele não quebra nenhum teste:
 | `src/lib/loterias.js` → `LOTERIAS` (nome, `dezenasMin/Max`, `faixaMin/Max`, `cor`, `corTexto`) | `public/index.html` → `LOTERIAS_CORES`, lido por `regraLoteriaAdmin()` | A tela aceita ou recusa jogos por uma regra diferente da do servidor: o organizador cola, a tela diz "válido", e o `POST` volta 400 |
 | `src/lib/estrategias.js` → `TIPOS_ESTRATEGIA` (e `TIPO_SEM_DEZENAS_BASE`) e o `CHECK` das colunas `conjuntos_jogos.estrategia_tipo` e `bolao_estrategias.tipo` | `public/index.html` → `ESTRATEGIA_LABEL` (monta o `<select>` `cj-estrategia-tipo`) e `public/jogos-e-resultado.html` → `TIPO_ESTRATEGIA_LABEL` | Um tipo novo não aparece no formulário ou sai cru na página pública, ou um tipo removido vira erro 400 ao gravar |
 | `src/lib/negocio.js` → `SIGLA_LOTERIA` | `public/index.html` → `LOTERIA_LABEL` | Nomes de loteria diferentes entre a tela e os textos gerados |
+| `src/routes/jogos.js` → `MAX_CONJUNTOS_POR_APLICACAO` (20) | `public/index.html` → constante de mesmo nome | A tela barra antes do limite real, ou deixa passar e o `POST` volta 400, na criação já com o bolão criado |
+| `src/routes/conjuntos.js` → `lerComprovante` (formatos `AAAA-MM-DD` e `HH:MM`) | `public/index.html` → as mesmas expressões em `erroComprovantesConjuntos` | A tela recusa um comprovante que o servidor aceitaria, ou deixa passar e o `POST` volta 400 sem dizer qual conjunto |
 
 A página pública `worker/public/jogos-e-resultado.html` tem um terceiro espelho
 das mesmas cores, na sua própria constante `LOTERIAS` (nome, emoji, cor, tema).
@@ -384,11 +389,14 @@ pública.
 
 `POST /api/boloes/:id/jogos/conjuntos` em detalhe:
 
-- `duplicados` aceita `'remover'` ou `'manter'` (ausente vale `'avisar'`).
+- `duplicados` aceita `'avisar'` (o padrão, quando ausente), `'manter'` ou
+  `'remover'`; qualquer outro valor é `400`.
 - Os três campos de comprovante são opcionais em cada item; só espaços contam
   como ausência.
 - O formato antigo, `{ conjunto_ids: [...] }`, é recusado com `400`.
 - `200 { ok: true, total }` — gravou `total` jogos.
+- `409 { ok: false, duplicados: [{ dezenas, vezes, conjuntos }] }` — há jogos
+  repetidos e `duplicados` é `'avisar'`; nada é gravado.
 - `400` — lista vazia, id que não é texto, data ou horário fora do formato, mais de 20 conjuntos (limite
   técnico: `lerConjuntos` monta um `IN (...)` com um parâmetro por id e o D1
   aceita cerca de 100 por consulta), conjunto inexistente, conjunto de outra
@@ -407,17 +415,24 @@ tudo, ou não entra nada.
 - **Legado.** A página pública mostra o comprovante de `bolao_estrategias`
   apenas quando `apostas` vem vazio.
 - **Privacidade.** A página pública exibe o comprovante de propósito, mas
-  **nenhum nome e nenhum id de conjunto** pode chegar a ela. Há duas camadas,
-  cada uma com teste próprio; não remova uma confiando na outra:
+  **nenhum nome e nenhum id de conjunto** pode chegar a ela. Há duas camadas;
+  não remova uma confiando na outra:
   1. o `SELECT` de `worker/src/routes/public.js` nomeia as colunas, sem
      `conjunto_id` (nunca trocar por `SELECT *`);
   2. `serializeAposta`, em `worker/src/lib/serializers.js`, devolve só os três
      campos, mesmo que a linha traga mais. `serializeApostaAdmin`, que inclui
      `conjunto_id`, **nunca** pode ser usado em rota pública.
 
-  Testes em `worker/test/conjuntos-aplicar.test.js` ("o serializador público
-  descarta o conjunto_id mesmo que a linha o traga" e "não expõe nome nem id de
-  conjunto no detalhe público") e em `worker/test/publico-apostas.test.js`.
+  Cada camada precisa de um teste isolado porque, olhando só a resposta pública,
+  o id ou o nome de um conjunto só apareceria se as duas caíssem:
+
+  - consulta: "a consulta pública não busca o conjunto_id no banco", em
+    `worker/test/publico-apostas.test.js`, que observa as linhas lidas do banco;
+  - serializador: "o serializador público descarta o conjunto_id mesmo que a
+    linha o traga", em `worker/test/conjuntos-aplicar.test.js`;
+  - ponta a ponta: "não expõe nome nem id de conjunto no detalhe público"
+    (`conjuntos-aplicar.test.js`) e "a aposta não carrega id nem nome do
+    conjunto" (`publico-apostas.test.js`).
 
   O outro caminho em que um nome quase vazou é a resolução de estratégia com
   tipos divergentes, em `worker/src/lib/conjuntos.js`: a descrição resultante é
@@ -454,7 +469,7 @@ tudo, ou não entra nada.
 | `worker/test/migracoes.test.js` | Migração 0014 |
 | `worker/test/conjuntos-aplicar.test.js` | Aplicação, comprovantes e fronteira de privacidade |
 | `worker/test/jogos-repetidos.test.js` | O `409` de jogos repetidos no cadastro |
-| `worker/test/publico-apostas.test.js` | `apostas` na resposta pública |
+| `worker/test/publico-apostas.test.js` | `apostas` na resposta pública e as colunas que a consulta pública busca |
 | `worker/test/publico-formatacao.test.js` | Formatação da data e da linha de aposta |
 
 Os testes rodam com `npx vitest run` de dentro de `worker/`.
