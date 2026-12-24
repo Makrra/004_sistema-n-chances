@@ -96,8 +96,7 @@ describe('planAplicarConjuntos — jogos repetidos', () => {
     expect(r.motivo).toBe('duplicados');
     expect(r.jogos).toBeNull();
     expect(r.duplicados).toHaveLength(1);
-    expect(r.duplicados[0]).toMatchObject({ dezenas: A, vezes: 2 });
-    expect(r.duplicados[0].conjuntos).toEqual(['Primeiro', 'Segundo']);
+    expect(r.duplicados[0]).toEqual({ dezenas: A, vezes: 2, conjuntos: ['Primeiro', 'Segundo'] });
   });
 
   it('detecta repetição dentro do mesmo conjunto', () => {
@@ -106,7 +105,7 @@ describe('planAplicarConjuntos — jogos repetidos', () => {
       conjuntos: [conjunto({ nome: 'Só ele', jogos: [A, A] })],
     });
     expect(r.ok).toBe(false);
-    expect(r.duplicados[0]).toMatchObject({ vezes: 2, conjuntos: ['Só ele'] });
+    expect(r.duplicados[0]).toEqual({ dezenas: A, vezes: 2, conjuntos: ['Só ele'] });
   });
 
   it('conta como repetido o mesmo jogo em ordem diferente', () => {
@@ -219,7 +218,7 @@ describe('detectarRepetidos', () => {
   });
 
   it('ignora a ordem digitada — o jogo é o conjunto de dezenas', () => {
-    const r = detectarRepetidos([[1, 2, 3, 4, 5], [5, 4, 3, 2, 1]]);
+    const r = detectarRepetidos([[5, 4, 3, 2, 1], [1, 2, 3, 4, 5]]);
     expect(r).toHaveLength(1);
     expect(r[0].dezenas).toEqual([1, 2, 3, 4, 5]);
     expect(r[0].vezes).toBe(2);
