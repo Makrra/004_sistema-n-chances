@@ -35,6 +35,31 @@ export function detectarRepetidos(jogos) {
   return [...porChave.values()].filter(r => r.vezes > 1);
 }
 
+// Política de jogos repetidos, igual no cadastro e na aplicação de conjuntos.
+// Estava em routes/jogos.js sem export; as três rotas que a usam agora
+// importam daqui, para não haver duas listas de valores válidos.
+export const DUPLICADOS_VALIDOS = ['avisar', 'manter', 'remover'];
+
+// Resolve a política de repetidos de um cadastro: devolve `repetidos` quando o
+// chamador deve responder 409, ou a lista de jogos já tratada. Não lança nem
+// monta Response: a rota decide o formato, como todo plan* deste projeto.
+export function planJogosRepetidos(jogos, duplicados = 'avisar') {
+  const repetidos = detectarRepetidos(jogos);
+  if (duplicados === 'avisar' && repetidos.length) return { ok: false, repetidos, jogos: null };
+  if (duplicados === 'remover') {
+    const vistos = new Set();
+    const unicos = [];
+    for (const dezenas of jogos) {
+      const chave = chaveJogo(dezenas);
+      if (vistos.has(chave)) continue;
+      vistos.add(chave);
+      unicos.push(dezenas);
+    }
+    return { ok: true, repetidos, jogos: unicos };
+  }
+  return { ok: true, repetidos, jogos };
+}
+
 function recusa(motivo, erro, duplicados = []) {
   return { ok: false, motivo, erro, jogos: null, estrategia: null, duplicados };
 }

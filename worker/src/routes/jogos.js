@@ -8,7 +8,7 @@ import { toCentavos } from '../lib/money.js';
 import { validarJogo } from '../lib/loterias.js';
 import { serializeEstrategia, serializeJogo, serializeResultado } from '../lib/serializers.js';
 import { TIPOS_ESTRATEGIA, TIPO_SEM_DEZENAS_BASE } from '../lib/estrategias.js';
-import { planAplicarConjuntos } from '../lib/conjuntos.js';
+import { planAplicarConjuntos, planJogosRepetidos, DUPLICADOS_VALIDOS } from '../lib/conjuntos.js';
 import { lerConjuntos } from './conjuntos.js';
 
 async function getBolaoOrThrow(env, bolaoId) {
@@ -91,19 +91,27 @@ export async function putJogos(env, request, bolaoId) {
   });
   if (erros.length) throw new ApiError(400, erros.join(' | '));
 
+  const duplicados = body.duplicados == null ? 'avisar' : body.duplicados;
+  if (!DUPLICADOS_VALIDOS.includes(duplicados)) {
+    throw new ApiError(400, `duplicados deve ser um de: ${DUPLICADOS_VALIDOS.join(', ')}.`);
+  }
+  // `linhas` do relatório é a posição em jogosInput: não filtrar antes daqui.
+  const plano = planJogosRepetidos(jogosInput.map(d => d.map(Number)), duplicados);
+  if (!plano.ok) return json({ ok: false, duplicados: plano.repetidos }, 409);
+
   const agora = nowIso();
   const statements = [
     env.DB.prepare(`DELETE FROM jogos WHERE bolao_id=?`).bind(bolaoId),
-    ...jogosInput.map((dezenas, i) => env.DB.prepare(`
+    ...plano.jogos.map((dezenas, i) => env.DB.prepare(`
       INSERT INTO jogos (id, bolao_id, ordem, dezenas, criado_em) VALUES (?,?,?,?,?)
-    `).bind(newId(), bolaoId, i + 1, JSON.stringify(dezenas.map(Number)), agora)),
+    `).bind(newId(), bolaoId, i + 1, JSON.stringify(dezenas), agora)),
   ];
 
   try {
     await env.DB.batch(statements);
   } catch (err) { throw classifyD1Error(err); }
 
-  return json({ ok: true, total: jogosInput.length });
+  return json({ ok: true, total: plano.jogos.length });
 }
 
 // ============================================================
@@ -167,7 +175,6 @@ export async function putResultado(env, request, bolaoId) {
 // padrão), devolve 409 com o relatório e NÃO grava nada — quem decide é o
 // organizador, que reenvia com 'manter' ou 'remover'.
 const MAX_CONJUNTOS_POR_APLICACAO = 20;
-const DUPLICADOS_VALIDOS = ['avisar', 'manter', 'remover'];
 
 export async function aplicarConjuntos(env, request, bolaoId) {
   const bolao = await getBolaoOrThrow(env, bolaoId);

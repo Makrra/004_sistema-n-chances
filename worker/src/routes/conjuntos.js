@@ -7,6 +7,7 @@ import { newId, nowIso } from '../lib/ids.js';
 import { LOTERIAS, validarJogo } from '../lib/loterias.js';
 import { serializeConjunto } from '../lib/serializers.js';
 import { TIPOS_ESTRATEGIA, TIPO_SEM_DEZENAS_BASE } from '../lib/estrategias.js';
+import { planJogosRepetidos, DUPLICADOS_VALIDOS } from '../lib/conjuntos.js';
 
 // Valida e normaliza o corpo de criação/atualização. Lança ApiError na
 // primeira coisa errada — o organizador corrige uma por vez, e é o que o
@@ -36,6 +37,11 @@ function lerCorpo(body) {
   });
   if (erros.length) throw new ApiError(400, erros.join(' | '));
 
+  const duplicados = body.duplicados == null ? 'avisar' : body.duplicados;
+  if (!DUPLICADOS_VALIDOS.includes(duplicados)) {
+    throw new ApiError(400, `duplicados deve ser um de: ${DUPLICADOS_VALIDOS.join(', ')}.`);
+  }
+
   return {
     nome,
     loteria,
@@ -49,6 +55,7 @@ function lerCorpo(body) {
     comprovanteData: String(body.comprovante_data || '').trim() || null,
     comprovanteHorario: String(body.comprovante_horario || '').trim() || null,
     jogos: jogosInput.map(dezenas => dezenas.map(Number)),
+    duplicados,
   };
 }
 
@@ -100,6 +107,11 @@ export async function detalhe(env, id) {
 
 export async function criar(env, request) {
   const dados = lerCorpo(await readJson(request));
+  // Este 409 NÃO é o de nome duplicado (ApiError, corpo `{ error }`): o de
+  // jogos repetidos tem corpo `{ ok: false, duplicados }`, e é por `duplicados`
+  // no corpo que a tela distingue os dois.
+  const plano = planJogosRepetidos(dados.jogos, dados.duplicados);
+  if (!plano.ok) return json({ ok: false, duplicados: plano.repetidos }, 409);
   const id = newId();
   const agora = nowIso();
 
@@ -113,7 +125,7 @@ export async function criar(env, request) {
       `).bind(id, dados.nome, dados.loteria, dados.tipo, dados.dezenasBase,
         dados.descricao, dados.observacao, dados.comprovanteNumero,
         dados.comprovanteData, dados.comprovanteHorario, agora),
-      ...statementsItens(env, id, dados.jogos, agora),
+      ...statementsItens(env, id, plano.jogos, agora),
     ]);
   } catch (err) {
     const classificado = classifyD1Error(err);
@@ -132,6 +144,11 @@ export async function criar(env, request) {
 export async function atualizar(env, request, id) {
   await getConjuntoOrThrow(env, id);
   const dados = lerCorpo(await readJson(request));
+  // Este 409 NÃO é o de nome duplicado (ApiError, corpo `{ error }`): o de
+  // jogos repetidos tem corpo `{ ok: false, duplicados }`, e é por `duplicados`
+  // no corpo que a tela distingue os dois.
+  const plano = planJogosRepetidos(dados.jogos, dados.duplicados);
+  if (!plano.ok) return json({ ok: false, duplicados: plano.repetidos }, 409);
   const agora = nowIso();
 
   try {
@@ -146,7 +163,7 @@ export async function atualizar(env, request, id) {
         dados.descricao, dados.observacao, dados.comprovanteNumero,
         dados.comprovanteData, dados.comprovanteHorario, agora, id),
       env.DB.prepare(`DELETE FROM conjunto_jogos_itens WHERE conjunto_id=?`).bind(id),
-      ...statementsItens(env, id, dados.jogos, agora),
+      ...statementsItens(env, id, plano.jogos, agora),
     ]);
   } catch (err) {
     const classificado = classifyD1Error(err);
@@ -156,7 +173,7 @@ export async function atualizar(env, request, id) {
     throw classificado;
   }
 
-  return json({ ok: true, total: dados.jogos.length });
+  return json({ ok: true, total: plano.jogos.length });
 }
 
 // Arquivar, não apagar: o conjunto sai do seletor e das listas, e nada é
