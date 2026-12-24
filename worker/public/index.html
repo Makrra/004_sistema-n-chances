@@ -1398,15 +1398,24 @@ async function copiarJogosEstrategia(origemId, destinoId) {
     api.get(`/boloes/${origemId}/estrategia`),
     api.get(`/boloes/${origemId}/jogos`),
   ]);
+  const falhou = (parte, erro) => toast(`O bolão foi criado, mas ${parte} NÃO foi copiado do original: ${erro.message}`, true);
+
   const estrategia = estRes.data?.estrategia;
-  if (estrategia) {
-    await api.put(`/boloes/${destinoId}/estrategia`, {
+  if (estRes.error) falhou('o tipo de estratégia', estRes.error);
+  else if (estrategia) {
+    const { error } = await api.put(`/boloes/${destinoId}/estrategia`, {
       tipo: estrategia.tipo, dezenas_base: estrategia.dezenas_base, descricao: estrategia.descricao,
     });
+    if (error) falhou('o tipo de estratégia', error);
   }
+  if (jogosRes.error) { falhou('o conjunto de jogos', jogosRes.error); return; }
   const jogos = jogosRes.data?.jogos || [];
   if (jogos.length) {
-    await api.put(`/boloes/${destinoId}/jogos`, { jogos: jogos.map(j => j.dezenas) });
+    // Réplica é cópia fiel: repetidos que já estavam no original vão junto.
+    const { error } = await api.put(`/boloes/${destinoId}/jogos`, {
+      jogos: jogos.map(j => j.dezenas), duplicados: 'manter',
+    });
+    if (error) falhou('o conjunto de jogos', error);
   }
 }
 
@@ -1542,8 +1551,14 @@ async function abrirJogos(bolaoId) {
   if (bolaoRes.error) { toast('Erro ao carregar bolão: ' + bolaoRes.error.message, true); closeModal('modal-jogos'); return; }
 
   const b = bolaoRes.data.bolao;
-  jgBolao = b;
-  const estrategia = estRes.data?.estrategia || null;
+  const estrategia = estRes.data?.estrategia;
+  // Comprovantes que "Salvar jogos" apagaria: as apostas registradas e, nos
+  // bolões antigos sem elas, o comprovante único gravado na estratégia.
+  jgBolao = {
+    ...b,
+    apostas: bolaoRes.data.apostas || [],
+    comprovanteLegado: !!(estrategia?.comprovante_numero || estrategia?.comprovante_data || estrategia?.comprovante_horario),
+  };
   const jogosExistentes = jogosRes.data?.jogos || [];
   const resultado = resRes.data?.resultado || null;
   jgFaixas = resultado?.premiacoes?.map(p => ({ ...p, valor_rateio: p.valor_rateio_centavos != null ? p.valor_rateio_centavos / 100 : null })) || [];
@@ -1568,41 +1583,6 @@ async function abrirJogos(bolaoId) {
       </div>
     </div>
 
-    <div class="section-title" style="font-size:.8rem;font-weight:700;color:var(--muted);margin-bottom:8px">ESTRATÉGIA</div>
-    <div class="form-group">
-      <label class="form-label">Tipo</label>
-      <select class="form-control" id="jg-estrategia-tipo">
-        <option value="SIMPLES" ${estrategia?.tipo === 'SIMPLES' || !estrategia ? 'selected' : ''}>Jogos avulsos (sem técnica)</option>
-        <option value="SURPRESINHA" ${estrategia?.tipo === 'SURPRESINHA' ? 'selected' : ''}>Surpresinha</option>
-        <option value="DESDOBRAMENTO" ${estrategia?.tipo === 'DESDOBRAMENTO' ? 'selected' : ''}>Desdobramento</option>
-        <option value="FECHAMENTO" ${estrategia?.tipo === 'FECHAMENTO' ? 'selected' : ''}>Fechamento</option>
-      </select>
-    </div>
-    <div class="form-group">
-      <label class="form-label">Dezenas base (opcional, separadas por espaço/vírgula)</label>
-      <input class="form-control" id="jg-dezenas-base" placeholder="Ex: 1 4 7 12 15 20" value="${(estrategia?.dezenas_base || []).join(' ')}">
-    </div>
-    <div class="form-group">
-      <label class="form-label">Descrição</label>
-      <input class="form-control" id="jg-estrategia-desc" placeholder="Ex: Fechamento 20 dezenas em 6" value="${estrategia?.descricao ? escapeHtmlAdmin(estrategia.descricao) : ''}">
-    </div>
-    <div class="form-group">
-      <label class="form-label">Nº do comprovante</label>
-      <input class="form-control" id="jg-comprovante-numero" placeholder="Ex: 1234567890" value="${estrategia?.comprovante_numero ? escapeHtmlAdmin(estrategia.comprovante_numero) : ''}">
-    </div>
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
-      <div class="form-group">
-        <label class="form-label">Data da aposta</label>
-        <input class="form-control" id="jg-comprovante-data" type="date" value="${estrategia?.comprovante_data || ''}">
-      </div>
-      <div class="form-group">
-        <label class="form-label">Horário da aposta</label>
-        <input class="form-control" id="jg-comprovante-horario" type="time" value="${estrategia?.comprovante_horario || ''}">
-      </div>
-    </div>
-    <button class="btn btn-sm" style="background:var(--accent2);color:var(--info);margin-bottom:16px" onclick="salvarEstrategia()">Salvar estratégia</button>
-
-    <div class="divider"></div>
     <div class="section-title" style="font-size:.8rem;font-weight:700;color:var(--muted);margin:12px 0 8px">JOGOS (${r.dezenasMin != null ? `${r.dezenasMin}-${r.dezenasMax} dezenas, ${r.faixaMin}-${r.faixaMax}` : 'sem validação automática'})</div>
     <div class="form-group">
       <label class="form-label">Cole um jogo por linha</label>
@@ -1663,54 +1643,78 @@ function renderJogosPreview() {
   if (!textarea || !preview || !jgBolao) return;
   const linhas = textarea.value.split('\n');
   let html = '';
+  const jogos = [];
+  const numerosLinha = []; // linha do textarea de onde veio cada item de `jogos`
   linhas.forEach((linha, i) => {
     const dezenas = parseLinhaJogoAdmin(linha);
     if (dezenas == null) return; // linha em branco, ignora
     const { valido, erro } = validarJogoAdmin(jgBolao.loteria, dezenas);
     if (!valido) {
       html += `<div style="font-size:.75rem;color:var(--red);margin-bottom:6px">Linha ${i+1}: ${erro}</div>`;
+    } else {
+      jogos.push(dezenas);
+      numerosLinha.push(i + 1);
     }
   });
+  const repetidos = agruparRepetidos(jogos, numerosLinha);
+  if (repetidos.length) {
+    html += `<div style="font-size:.75rem;color:var(--yellow);margin-bottom:6px">${repetidos.length} jogo(s) repetido(s): ${repetidos.map(juntarLinhas).join('; ')}</div>`;
+  }
   preview.innerHTML = html;
 }
 
-async function salvarEstrategia() {
-  const tipo = document.getElementById('jg-estrategia-tipo').value;
-  const dezenasBaseRaw = document.getElementById('jg-dezenas-base').value.trim();
-  const dezenas_base = dezenasBaseRaw ? dezenasBaseRaw.split(/[\s,;]+/).filter(Boolean).map(Number) : null;
-  const descricao = document.getElementById('jg-estrategia-desc').value.trim() || null;
-  const comprovante_numero = document.getElementById('jg-comprovante-numero').value.trim() || null;
-  const comprovante_horario = document.getElementById('jg-comprovante-horario').value || null;
-  const comprovante_data = document.getElementById('jg-comprovante-data').value || null;
-  const { error } = await api.put(`/boloes/${jgBolao.id}/estrategia`, { tipo, dezenas_base, descricao, comprovante_numero, comprovante_horario, comprovante_data });
-  if (error) { toast('Erro: ' + error.message, true); return; }
-  toast('Estratégia salva!');
-}
-
 // Lê e valida o textarea de jogos, já com as dezenas de cada jogo em ordem
-// crescente (mesma ordem usada no preview e no salvamento). Retorna null (e
-// já mostra o toast do erro) se alguma linha não passar na validação.
+// crescente (mesma ordem usada no preview e no salvamento). `numerosLinha` diz
+// de que linha do textarea veio cada jogo (as em branco ficam de fora).
+// Retorna null (e já mostra o toast do erro) se alguma linha não passar na
+// validação.
 function extrairJogosValidos() {
   const textarea = document.getElementById('jg-jogos-textarea');
   const linhas = textarea.value.split('\n');
   const jogos = [];
+  const numerosLinha = [];
   for (let i = 0; i < linhas.length; i++) {
     const dezenas = parseLinhaJogoAdmin(linhas[i]);
     if (dezenas == null) continue;
     const { valido, erro } = validarJogoAdmin(jgBolao.loteria, dezenas);
     if (!valido) { toast(`Linha ${i+1}: ${erro}`, true); return null; }
     jogos.push(dezenas.slice().sort((a, b) => a - b));
+    numerosLinha.push(i + 1);
   }
   if (!jogos.length) { toast('Cole ao menos um jogo válido.', true); return null; }
-  return jogos;
+  return { jogos, numerosLinha };
 }
 
 async function salvarJogos() {
-  const jogosParaSalvar = extrairJogosValidos();
-  if (!jogosParaSalvar) return;
-  const { error } = await api.put(`/boloes/${jgBolao.id}/jogos`, { jogos: jogosParaSalvar });
-  if (error) { toast('Erro: ' + error.message, true); return; }
-  toast(`${jogosParaSalvar.length} jogo(s) salvo(s)!`);
+  const lidos = extrairJogosValidos();
+  if (!lidos) return;
+  const bolao = jgBolao;
+
+  const comprovantes = bolao.apostas.length || (bolao.comprovanteLegado ? 1 : 0);
+  if (comprovantes && !confirm(
+    `Este bolão tem ${comprovantes} comprovante(s) de aposta` +
+    (bolao.apostas.length ? ', vindos dos conjuntos aplicados' : '') + '. ' +
+    'Salvar os jogos digitados remove esses comprovantes da página pública. Continuar?'
+  )) return;
+
+  const corpo = { jogos: lidos.jogos };
+  const res = await enviarConjunto(
+    c => api.put(`/boloes/${bolao.id}/jogos`, c), corpo, lidos.numerosLinha);
+  if (!res) return;
+  if (res.error) { toast('Erro: ' + res.error.message, true); return; }
+  bolao.apostas = [];
+  bolao.comprovanteLegado = false;
+  toast(`${res.data.total} jogo(s) salvo(s)!`);
+
+  // Tirou repetidos: o campo passa a mostrar o que de fato ficou gravado.
+  if (corpo.duplicados === 'remover') {
+    const { data } = await api.get(`/boloes/${bolao.id}/jogos`);
+    const textarea = document.getElementById('jg-jogos-textarea');
+    if (data && textarea) {
+      textarea.value = data.jogos.map(j => j.dezenas.map(d => String(d).padStart(2,'0')).join(' ')).join('\n');
+      renderJogosPreview();
+    }
+  }
 }
 
 // Copia os jogos no formato "10,15,53,55,35,06", (dezenas com 2 algarismos,
@@ -1729,8 +1733,9 @@ async function copiarTextoCompartilhamento() {
 }
 
 async function copiarJogos() {
-  const jogos = extrairJogosValidos();
-  if (!jogos) return;
+  const lidos = extrairJogosValidos();
+  if (!lidos) return;
+  const { jogos } = lidos;
   const texto = jogos
     .map(dezenas => `"${dezenas.map(d => String(d).padStart(2, '0')).join(',')}",`)
     .join('\n');
@@ -2986,9 +2991,8 @@ async function solicitarSaque() {
 // deve ser um recorte, não uma arqueologia.
 // ============================================================
 
-// Rótulos dos tipos de estratégia — os mesmos textos do <select> do modal
-// 🎱 Jogos, para o organizador ler a mesma coisa nos dois lugares. TERCEIROS
-// só existe aqui: é o tipo sem dezenas-base.
+// Rótulos dos tipos de estratégia, usados na lista e no formulário de
+// conjuntos. TERCEIROS é o tipo sem dezenas-base.
 const ESTRATEGIA_LABEL = {
   SIMPLES: 'Jogos avulsos (sem técnica)',
   SURPRESINHA: 'Surpresinha',
@@ -3158,19 +3162,24 @@ function revalidarJogosConjunto() {
     ? `<span style="color:var(--red)">${escapeHtmlAdmin(erros.join(' | '))}</span>`
     : `${jogos.length} jogo(s) válido(s).`;
 
-  // Repetido é o mesmo conjunto de dezenas, em qualquer ordem (mesma regra do
-  // servidor). É só aviso: o organizador pode querer manter.
+  // É só aviso: o organizador pode querer manter.
+  const repetidos = agruparRepetidos(jogos, numerosLinha);
+  if (repetidos.length) {
+    html += `<div style="color:var(--yellow)">${repetidos.length} jogo(s) repetido(s): ${repetidos.map(juntarLinhas).join('; ')}</div>`;
+  }
+  status.innerHTML = html;
+}
+
+// Grupos de linhas com o mesmo jogo. Repetido é o mesmo conjunto de dezenas,
+// em qualquer ordem (mesma regra do servidor).
+function agruparRepetidos(jogos, numerosLinha) {
   const porChave = new Map();
   jogos.forEach((dezenas, i) => {
     const chave = [...dezenas].sort((a, b) => a - b).join('-');
     if (!porChave.has(chave)) porChave.set(chave, []);
     porChave.get(chave).push(numerosLinha[i]);
   });
-  const repetidos = [...porChave.values()].filter(linhas => linhas.length > 1);
-  if (repetidos.length) {
-    html += `<div style="color:var(--yellow)">${repetidos.length} jogo(s) repetido(s): ${repetidos.map(juntarLinhas).join('; ')}</div>`;
-  }
-  status.innerHTML = html;
+  return [...porChave.values()].filter(linhas => linhas.length > 1);
 }
 
 // [2, 5, 7] → "linhas 2, 5 e 7"
@@ -3178,11 +3187,13 @@ function juntarLinhas(linhas) {
   return `linhas ${linhas.slice(0, -1).join(', ')} e ${linhas[linhas.length - 1]}`;
 }
 
-// Envia um conjunto e, se o servidor apontar jogos repetidos, pergunta o que
-// fazer e reenvia. Devolve null quando o organizador desiste (nada foi salvo).
-// A escolha fica em `corpo.duplicados`, para um reenvio (ex.: depois de trocar
-// um nome já usado) não perguntar de novo. `numerosLinha` traduz as posições
-// que o servidor devolve para as linhas que o organizador vê no campo de texto.
+// Envia jogos (de um conjunto ou de um bolão) e, se o servidor apontar
+// repetidos, pergunta o que fazer e reenvia. Devolve null quando o organizador
+// desiste (nada foi salvo). A escolha é escrita em `corpo.duplicados`: só quem
+// reenvia o mesmo `corpo` não é perguntado de novo (salvarJogosComoConjunto, ao
+// trocar um nome já usado); salvarConjunto e salvarJogos montam o corpo a cada
+// clique e perguntam outra vez. `numerosLinha` traduz as posições que o
+// servidor devolve para as linhas que o organizador vê no campo de texto.
 async function enviarConjunto(enviar, corpo, numerosLinha) {
   const res = await enviar(corpo);
   const repetidos = res.error?.body?.duplicados;
@@ -3286,8 +3297,8 @@ async function inserirDeConjunto(bolaoId) {
   if (!ids.length) { toast('Nenhum conjunto reconhecido.', true); return; }
 
   if (await aplicarConjuntosAoBolao(bolaoId, ids, 'jogos')) {
-    // Reabre o modal para mostrar os jogos e a estratégia que acabaram de
-    // ser gravados, em vez de deixar na tela o que havia antes.
+    // Reabre o modal para mostrar os jogos que acabaram de ser gravados (e
+    // recarregar as apostas registradas), em vez do que havia antes.
     closeModal('modal-jogos');
     await abrirJogos(bolaoId);
   }
@@ -3295,29 +3306,20 @@ async function inserirDeConjunto(bolaoId) {
 
 // --- Salvar como conjunto, a partir do modal 🎱 Jogos ---
 
-// Guarda como conjunto o que está NA TELA do modal: os jogos do campo de texto
-// e a estratégia dos campos, mesmo que ainda não tenham sido salvos no bolão
-// (é o mesmo que "Salvar jogos" e "Salvar estratégia" gravariam). Só entram
-// jogos, tipo, dezenas-base e descrição: o comprovante (número, data e
-// horário) pertence a uma aposta de um bolão e nunca vai para um conjunto.
-// A loteria é a do bolão; o organizador não a escolhe aqui.
+// Guarda como conjunto os jogos que estão NA TELA do modal, mesmo que ainda não
+// tenham sido salvos no bolão. Nasce como jogos avulsos e sem comprovante: os
+// dois se completam na tela 🎲 Conjuntos. A loteria é a do bolão; o organizador
+// não a escolhe aqui.
 async function salvarJogosComoConjunto() {
   if (!jgBolao) return;
-  const jogos = extrairJogosValidos(); // já avisa por toast se algo é inválido
-  if (!jogos) return;
+  const lidos = extrairJogosValidos(); // já avisa por toast se algo é inválido
+  if (!lidos) return;
 
-  const dezenasBase = document.getElementById('jg-dezenas-base').value
-    .split(/[\s,;]+/).filter(Boolean).map(p => parseInt(p, 10)).filter(n => !Number.isNaN(n));
-  const estrategia = {
-    tipo: document.getElementById('jg-estrategia-tipo').value,
-    dezenas_base: dezenasBase.length ? dezenasBase : null,
-    descricao: document.getElementById('jg-estrategia-desc').value.trim() || null,
+  const corpo = {
+    loteria: jgBolao.loteria,
+    estrategia: { tipo: 'SIMPLES', dezenas_base: null, descricao: null },
+    jogos: lidos.jogos,
   };
-
-  // Linhas do textarea de onde vieram os `jogos` (as em branco ficam de fora).
-  const numerosLinha = document.getElementById('jg-jogos-textarea').value.split('\n')
-    .flatMap((linha, i) => parseLinhaJogoAdmin(linha) == null ? [] : [i + 1]);
-  const corpo = { loteria: jgBolao.loteria, estrategia, jogos };
 
   let nome = `${regraLoteriaAdmin(jgBolao.loteria).nome} — concurso ${jgBolao.concurso ?? ''}`.trim();
   let aviso = '';
@@ -3328,7 +3330,7 @@ async function salvarJogosComoConjunto() {
     if (!nome) { toast('Informe um nome para o conjunto.', true); return; }
 
     corpo.nome = nome;
-    const res = await enviarConjunto(c => api.post('/conjuntos', c), corpo, numerosLinha);
+    const res = await enviarConjunto(c => api.post('/conjuntos', c), corpo, lidos.numerosLinha);
     if (!res) return;
     // Os repetidos já foram resolvidos em enviarConjunto; o 409 que traz só
     // `error` no corpo é o de nome em uso.
@@ -3340,7 +3342,7 @@ async function salvarJogosComoConjunto() {
     }
     if (res.error) { toast('Erro ao salvar o conjunto: ' + res.error.message, true); return; }
     conjuntosCache = [];
-    toast(`Conjunto "${nome}" salvo com ${res.data.conjunto.total_jogos} jogo(s).`);
+    toast(`Conjunto "${nome}" salvo com ${res.data.conjunto.total_jogos} jogo(s). Complete estratégia e comprovante em 🎲 Conjuntos.`);
     return;
   }
 }

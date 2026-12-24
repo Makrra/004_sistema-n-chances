@@ -3,7 +3,7 @@ import { ApiError, classifyD1Error } from '../lib/errors.js';
 import { newId, nowIso } from '../lib/ids.js';
 import { toCentavos, fromCentavos } from '../lib/money.js';
 import { toCotasMeias, valorPorCotasMeias } from '../lib/cotas.js';
-import { serializeBolao, serializeParticipacao, serializeParticipacaoResumo } from '../lib/serializers.js';
+import { serializeBolao, serializeParticipacao, serializeParticipacaoResumo, serializeAposta } from '../lib/serializers.js';
 import {
   TELEFONE_ORGANIZADOR, planReconciliacaoDebito, planDistribuicaoPremio,
   recomputeSaldoStmt, resolverSaldo, gerarCodigoBolao, nomeExibicaoBolao,
@@ -21,7 +21,8 @@ export async function list(env) {
   });
 }
 
-// Substitui abrirBolao: bolão + participações (com saldo do cliente anexado).
+// Substitui abrirBolao: bolão + participações (com saldo do cliente anexado) +
+// apostas registradas (o modal de jogos avisa antes de apagá-las).
 export async function detail(env, id) {
   const bolao = await env.DB.prepare(`SELECT * FROM boloes WHERE id=?`).bind(id).first();
   if (!bolao) throw new ApiError(404, 'Bolão não encontrado.');
@@ -30,9 +31,13 @@ export async function detail(env, id) {
     FROM participacoes p JOIN usuarios u ON u.telefone = p.telefone
     WHERE p.bolao_id = ? ORDER BY p.criado_em
   `).bind(id).all();
+  const { results: apostas } = await env.DB.prepare(
+    `SELECT * FROM bolao_apostas WHERE bolao_id=? ORDER BY ordem`
+  ).bind(id).all();
   return json({
     bolao: serializeBolao(bolao),
     participacoes: parts.map(serializeParticipacao),
+    apostas: apostas.map(serializeAposta),
   });
 }
 

@@ -9,6 +9,16 @@ import { serializeConjunto } from '../lib/serializers.js';
 import { TIPOS_ESTRATEGIA, TIPO_SEM_DEZENAS_BASE } from '../lib/estrategias.js';
 import { planJogosRepetidos, DUPLICADOS_VALIDOS } from '../lib/conjuntos.js';
 
+// Campo opcional do comprovante: vazio é ausência; preenchido precisa estar no
+// formato que os campos date/time do admin entendem. Fora dele o campo aparece
+// vazio na edição, e salvar apagaria o comprovante sem aviso.
+function lerFormatado(body, campo, formato, exemplo) {
+  const valor = String(body[campo] || '').trim();
+  if (!valor) return null;
+  if (!formato.test(valor)) throw new ApiError(400, `${campo} deve estar no formato ${exemplo}.`);
+  return valor;
+}
+
 // Valida e normaliza o corpo de criação/atualização. Lança ApiError na
 // primeira coisa errada — o organizador corrige uma por vez, e é o que o
 // admin já espera das outras telas.
@@ -52,8 +62,8 @@ function lerCorpo(body) {
     // Na raiz do conjunto, não dentro de `estrategia`: o comprovante não é
     // estratégia, é a prova de que esta aposta foi registrada na lotérica.
     comprovanteNumero: String(body.comprovante_numero || '').trim() || null,
-    comprovanteData: String(body.comprovante_data || '').trim() || null,
-    comprovanteHorario: String(body.comprovante_horario || '').trim() || null,
+    comprovanteData: lerFormatado(body, 'comprovante_data', /^\d{4}-\d{2}-\d{2}$/, 'AAAA-MM-DD'),
+    comprovanteHorario: lerFormatado(body, 'comprovante_horario', /^\d{2}:\d{2}$/, 'HH:MM'),
     jogos: jogosInput.map(dezenas => dezenas.map(Number)),
     duplicados,
   };

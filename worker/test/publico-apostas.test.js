@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { aplicarConjuntos, putEstrategia } from '../src/routes/jogos.js';
 import * as conjuntos from '../src/routes/conjuntos.js';
 import { detailPublico } from '../src/routes/public.js';
+import { detail } from '../src/routes/boloes.js';
 import { criarBolao } from './fixtures.js';
 
 function req(body, { method = 'POST', url = 'http://t/' } = {}) {
@@ -85,6 +86,21 @@ describe('GET /api/public/boloes/:codigo — apostas registradas', () => {
     expect(texto).not.toContain(p);
     expect(Object.keys(JSON.parse(texto).apostas[0])).toEqual([
       'comprovante_numero', 'comprovante_data', 'comprovante_horario',
+    ]);
+  });
+});
+
+describe('GET /api/boloes/:id — apostas registradas', () => {
+  // O admin usa esta lista para avisar que salvar jogos digitados apaga os
+  // comprovantes.
+  it('devolve as apostas do bolão, ou lista vazia', async () => {
+    const bolaoId = await criarBolao({ loteria: 'quina' });
+    expect((await (await detail(env, bolaoId)).json()).apostas).toEqual([]);
+
+    const p = await criarConjunto({ nome: 'ADM', jogos: [A], comprovante_numero: '111' });
+    await aplicarConjuntos(env, req({ conjunto_ids: [p] }), bolaoId);
+    expect((await (await detail(env, bolaoId)).json()).apostas).toEqual([
+      { comprovante_numero: '111', comprovante_data: null, comprovante_horario: null },
     ]);
   });
 });

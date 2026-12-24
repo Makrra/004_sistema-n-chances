@@ -293,3 +293,36 @@ describe('comprovante do conjunto', () => {
     });
   });
 });
+
+describe('formato do comprovante do conjunto', () => {
+  const recusado = { status: 400 };
+
+  it.each(['14/12/2026', '2026-1-4', '2026-12-14T19:32'])('recusa data fora do formato: %s', async data => {
+    await expect(conjuntos.criar(env, req({ ...CORPO_VALIDO, comprovante_data: data })))
+      .rejects.toMatchObject({ ...recusado, message: expect.stringContaining('AAAA-MM-DD') });
+  });
+
+  it.each(['9:05', '19h32', '19:32:00'])('recusa horario fora do formato: %s', async horario => {
+    await expect(conjuntos.criar(env, req({ ...CORPO_VALIDO, comprovante_horario: horario })))
+      .rejects.toMatchObject({ ...recusado, message: expect.stringContaining('HH:MM') });
+  });
+
+  it('a atualização também recusa', async () => {
+    const criado = await criarValido();
+    await expect(conjuntos.atualizar(
+      env, req({ ...CORPO_VALIDO, comprovante_data: '14/12/2026' }, { method: 'PUT' }), criado.id,
+    )).rejects.toMatchObject(recusado);
+  });
+
+  it('aceita data e horário nulos', async () => {
+    const criado = await criarValido({ comprovante_data: null, comprovante_horario: null });
+    expect(criado.comprovante_data).toBeNull();
+    expect(criado.comprovante_horario).toBeNull();
+  });
+
+  it('aceita data e horário no formato', async () => {
+    const criado = await criarValido({ comprovante_data: '2026-12-14', comprovante_horario: '19:32' });
+    expect(criado.comprovante_data).toBe('2026-12-14');
+    expect(criado.comprovante_horario).toBe('19:32');
+  });
+});
