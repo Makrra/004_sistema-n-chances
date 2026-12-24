@@ -1652,7 +1652,9 @@ async function abrirJogos(bolaoId) {
   renderFaixas();
   // Abrir o modal NÃO grava nada: o seletor só mostra o que já está no bolão. A
   // gravação acontece exclusivamente no botão "Aplicar conjuntos".
-  await prepararSeletorConjuntos('jg', conjuntosAplicadosDoBolao(jgBolao));
+  const aplicados = conjuntosAplicadosDoBolao(jgBolao);
+  await resolverConjuntosFaltantes(aplicados);
+  await prepararSeletorConjuntos('jg', aplicados);
 }
 
 // Reconstrói a lista de conjuntos aplicados a partir das apostas gravadas, para
@@ -1764,6 +1766,12 @@ async function salvarJogos() {
   bolao.comprovanteLegado = false;
   bolao.comprovanteIncerto = false;
   toast(`${res.data.total} jogo(s) salvo(s)!`);
+
+  // As apostas acabaram de ser apagadas no servidor: o bloco de conjuntos
+  // aplicados precisa refletir isso, senão continua exibindo comprovantes que
+  // não existem mais (e o que for digitado neles não corresponde a nada). Volta
+  // ao estado real do bolão — agora sem nenhum conjunto aplicado.
+  atualizarSeletorConjuntos('jg', conjuntosAplicadosDoBolao(bolao));
 
   // Tirou repetidos: o campo passa a mostrar o que de fato ficou gravado.
   if (corpo.duplicados === 'remover') {
@@ -3063,6 +3071,30 @@ const ESTRATEGIA_LABEL = {
 // Conjuntos como vieram de GET /api/conjuntos (sem a lista de jogos).
 let conjuntosCache = [];
 
+// Só os arquivados, buscados sob demanda: eles ficam fora de `conjuntosCache` (a
+// tela 🎲 Conjuntos mostra essa lista inteira), mas um bolão pode ter aposta de
+// um conjunto arquivado depois — e `lerConjuntos` no servidor não filtra
+// `arquivado_em`, então ele continua aplicável. Sem isto a linha restaurada
+// diria "(conjunto removido)" para algo que existe e funciona.
+let conjuntosArquivadosCache = [];
+
+function conjuntoPorId(id) {
+  return conjuntosCache.find(c => c.id === id)
+    || conjuntosArquivadosCache.find(c => c.id === id)
+    || null;
+}
+
+// Uma requisição só, e apenas quando algum item da lista não é resolvido pelo
+// cache normal — o caso raro do conjunto arquivado depois de aplicado.
+async function resolverConjuntosFaltantes(itens) {
+  if (!conjuntosCache.length) await carregarConjuntos();
+  if (!itens.some(item => !conjuntoPorId(item.id))) return;
+  const res = await api.get('/conjuntos?incluir_arquivados=1');
+  // Falhou: a tela se vira com "(conjunto não encontrado)", que é o que ela sabe.
+  if (res.error) return;
+  conjuntosArquivadosCache = (res.data?.conjuntos || []).filter(c => c.arquivado_em);
+}
+
 async function carregarConjuntos() {
   const res = await api.get('/conjuntos');
   if (res.error) { toast('Erro ao carregar conjuntos: ' + res.error.message, true); return; }
@@ -3346,6 +3378,9 @@ function avisoAplicarConjuntos(escolhidos, bolaoAberto = true) {
     .split('\n').some(linha => linha.trim() !== '');
   const atuais = alvo ? (alvo.apostas.length || (alvo.comprovanteLegado ? 1 : 0)) : 0;
   const incerto = !!alvo && !atuais && alvo.comprovanteIncerto;
+  // Apostas sem conjunto de origem NÃO aparecem no seletor (não há o que
+  // restaurar), então o organizador pode nem saber que existem — e some junto.
+  const semConjunto = alvo ? alvo.apostas.filter(a => !a.conjunto_id).length : 0;
 
   // Mesma regra do servidor: cada conjunto escolhido com algum dos três campos
   // vira um comprovante.
@@ -3361,6 +3396,11 @@ function avisoAplicarConjuntos(escolhidos, bolaoAberto = true) {
   if (atuais) {
     partes.push(`Comprovantes de aposta: o bolão tem hoje ${atuais} e passará a ter ${novos}. ` +
       'Os atuais saem da página pública.');
+    if (semConjunto) {
+      partes.push(`Dessas, ${semConjunto} aposta(s) NÃO aparece(m) na lista de conjuntos acima: ` +
+        'foram gravadas sem conjunto de origem (jogos manuais ou bolão antigo) e serão apagadas ' +
+        'do mesmo jeito — não há como restaurá-las nesta tela.');
+    }
   } else if (incerto) {
     partes.push('Não foi possível verificar se este bolão tem comprovante de aposta. ' +
       `Se tiver, ele sai da página pública. O bolão passará a ter ${novos}.`);
@@ -3537,11 +3577,17 @@ function renderConjuntosAdicionados(prefixo = 'nb') {
             oninput="editarComprovanteConjunto('${prefixo}', ${posicao}, '${nome}', this.value)">`;
   // O nome vem do banco: escapar sempre.
   alvo.innerHTML = lista.map((item, i) => {
-    const c = conjuntosCache.find(x => x.id === item.id);
+    // Pode ser um conjunto arquivado depois de aplicado: ele some do seletor mas
+    // continua existindo e aplicável, então é rotulado como arquivado, não como
+    // removido. "Não encontrado" fica só para o que realmente não dá para ler.
+    const c = conjuntoPorId(item.id);
+    const rotulo = c
+      ? escapeHtmlAdmin(c.nome) + (c.arquivado_em ? ' <em>(arquivado)</em>' : '')
+      : '(conjunto não encontrado)';
     return `
       <div style="border:1px solid var(--border);border-radius:8px;padding:8px;margin-bottom:6px">
         <div style="display:flex;gap:8px;align-items:center;justify-content:space-between">
-          <div><strong>${i + 1}.</strong> ${escapeHtmlAdmin(c?.nome || '(conjunto removido)')} — ${c?.total_jogos ?? '?'} jogo(s)</div>
+          <div><strong>${i + 1}.</strong> ${rotulo} — ${c?.total_jogos ?? '?'} jogo(s)</div>
           <button type="button" class="btn btn-sm" style="background:var(--border);color:var(--muted)"
                   onclick="removerConjuntoAdicionado('${prefixo}', ${i})">Remover</button>
         </div>
@@ -3577,7 +3623,7 @@ function erroComprovantesConjuntos(escolhidos) {
     problemas.push(`Escolha no máximo ${MAX_CONJUNTOS_POR_APLICACAO} conjuntos por vez (há ${escolhidos.length}).`);
   }
   escolhidos.forEach((item, i) => {
-    const nome = conjuntosCache.find(x => x.id === item.id)?.nome || 'conjunto';
+    const nome = conjuntoPorId(item.id)?.nome || 'conjunto';
     const rotulo = `${i + 1}. "${nome}"`;
     if (item.comprovante_data && !/^\d{4}-\d{2}-\d{2}$/.test(item.comprovante_data)) {
       problemas.push(`${rotulo}: comprovante_data deve estar no formato AAAA-MM-DD.`);
