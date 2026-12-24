@@ -986,11 +986,14 @@ document.querySelectorAll('.modal-overlay').forEach(el => {
 // ============================================================
 // TOAST
 // ============================================================
+let toastTimer = null;
 function toast(msg, error = false) {
+  // Sem isto, o timer do aviso anterior esconde este antes da hora.
+  clearTimeout(toastTimer);
   const t = document.getElementById('toast');
   t.textContent = msg;
   t.className = 'toast show' + (error ? ' error' : '');
-  setTimeout(() => t.classList.remove('show'), 3000);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 3000);
 }
 
 // ============================================================
@@ -1558,6 +1561,9 @@ async function abrirJogos(bolaoId) {
     ...b,
     apostas: bolaoRes.data.apostas || [],
     comprovanteLegado: !!(estrategia?.comprovante_numero || estrategia?.comprovante_data || estrategia?.comprovante_horario),
+    // Sem a leitura não dá para saber se há comprovante legado: na dúvida,
+    // pergunta antes de salvar.
+    comprovanteIncerto: !!estRes.error,
   };
   const jogosExistentes = jogosRes.data?.jogos || [];
   const resultado = resRes.data?.resultado || null;
@@ -1691,11 +1697,15 @@ async function salvarJogos() {
   const bolao = jgBolao;
 
   const comprovantes = bolao.apostas.length || (bolao.comprovanteLegado ? 1 : 0);
-  if (comprovantes && !confirm(
-    `Este bolão tem ${comprovantes} comprovante(s) de aposta` +
-    (bolao.apostas.length ? ', vindos dos conjuntos aplicados' : '') + '. ' +
-    'Salvar os jogos digitados remove esses comprovantes da página pública. Continuar?'
-  )) return;
+  const aviso = comprovantes
+    ? `Este bolão tem ${comprovantes} comprovante(s) de aposta` +
+      (bolao.apostas.length ? ', vindos dos conjuntos aplicados' : '') + '. ' +
+      'Salvar os jogos digitados remove esses comprovantes da página pública. Continuar?'
+    : bolao.comprovanteIncerto
+      ? 'Não foi possível verificar se este bolão tem comprovante de aposta. ' +
+        'Se tiver, salvar os jogos digitados o remove da página pública. Continuar?'
+      : null;
+  if (aviso && !confirm(aviso)) return;
 
   const corpo = { jogos: lidos.jogos };
   const res = await enviarConjunto(
@@ -1704,6 +1714,7 @@ async function salvarJogos() {
   if (res.error) { toast('Erro: ' + res.error.message, true); return; }
   bolao.apostas = [];
   bolao.comprovanteLegado = false;
+  bolao.comprovanteIncerto = false;
   toast(`${res.data.total} jogo(s) salvo(s)!`);
 
   // Tirou repetidos: o campo passa a mostrar o que de fato ficou gravado.

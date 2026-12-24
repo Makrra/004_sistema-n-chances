@@ -320,6 +320,13 @@ describe('formato do comprovante do conjunto', () => {
     expect(criado.comprovante_horario).toBeNull();
   });
 
+  // É o que o formulário manda quando o organizador limpa o campo.
+  it('aceita data e horário vazios', async () => {
+    const criado = await criarValido({ comprovante_data: '', comprovante_horario: '' });
+    expect(criado.comprovante_data).toBeNull();
+    expect(criado.comprovante_horario).toBeNull();
+  });
+
   it('aceita data e horário no formato', async () => {
     const criado = await criarValido({ comprovante_data: '2026-12-14', comprovante_horario: '19:32' });
     expect(criado.comprovante_data).toBe('2026-12-14');
