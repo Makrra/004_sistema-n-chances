@@ -1,0 +1,133 @@
+// PORTÃO DA DUPLICAÇÃO DELIBERADA do nome automático do conjunto.
+//
+// `worker/public/index.html` é um bundle estático sem import compartilhado com
+// o Worker, então a regra do nome automático existe duas vezes: a canônica em
+// `src/lib/estrategias.js` (nomeAutomaticoConjunto) e o espelho da tela
+// (nomeAutomaticoConjuntoAdmin), que só serve à pré-visualização. Mudar uma e
+// esquecer a outra faz a tela prometer um nome que o servidor não grava — e,
+// sem este teste, ninguém notaria.
+//
+// Aqui o espelho é EXTRAÍDO do HTML por regex e executado de verdade, contra a
+// função canônica, numa varredura ampla de casos. Se alguém mexer num dos dois
+// lados sozinho, este arquivo fica vermelho.
+//
+// A extração é por regex porque o espelho é JS solto dentro de um <script> de
+// um HTML de ~3900 linhas: não há como importá-lo. Em troca, as regexes exigem
+// os trechos EXATAMENTE como estão (nome, `const`/`function`, chave de
+// fechamento na coluna zero) e falham alto se não acharem — uma renomeação no
+// HTML derruba este teste em vez de passar medindo nada.
+import { describe, it, expect } from 'vitest';
+// O HTML entra como texto via `?raw` (mesmo caminho de
+// test/publico-formatacao.test.js): os testes rodam dentro do workerd, que não
+// tem acesso ao sistema de arquivos.
+import HTML from '../public/index.html?raw';
+import { nomeAutomaticoConjunto, TIPOS_ESTRATEGIA } from '../src/lib/estrategias.js';
+import { SIGLA_LOTERIA } from '../src/lib/negocio.js';
+
+// Cada trecho do espelho, recortado do HTML. `[\s\S]*?` porque as tabelas e a
+// função ocupam várias linhas; o `\n}` ancora o fim no fechamento em coluna 0.
+const TRECHOS = {
+  siglas: /const SIGLA_LOTERIA_ADMIN = \{[\s\S]*?\n\};/,
+  tipos: /const TIPO_ABREVIADO_ADMIN = \{[\s\S]*?\};/,
+  funcao: /function nomeAutomaticoConjuntoAdmin\(loteria, tipo, d = \{\}\) \{[\s\S]*?\n\}/,
+};
+
+function extrairEspelho() {
+  const partes = Object.entries(TRECHOS).map(([nome, re]) => {
+    const achado = HTML.match(re);
+    if (!achado) {
+      throw new Error(
+        `Não achei o trecho "${nome}" em public/index.html. Se o espelho do nome ` +
+        'automático foi renomeado ou removido, ajuste as regexes deste teste — ' +
+        'não o apague: ele é o que impede a tela e o servidor de divergirem.',
+      );
+    }
+    return achado[0];
+  });
+  // eslint-disable-next-line no-new-func
+  return new Function(`${partes.join('\n')}\nreturn nomeAutomaticoConjuntoAdmin;`)();
+}
+
+describe('o nome automático da tela espelha o do servidor', () => {
+  const nomeAdmin = extrairEspelho();
+
+  it('extraiu uma função de verdade do HTML', () => {
+    expect(typeof nomeAdmin).toBe('function');
+    // Prova que é a função certa, e não qualquer coisa que devolva string:
+    expect(nomeAdmin('mega-sena', 'DESDOBRAMENTO', {
+      universo: 22, dezenas_por_jogo: 6, jogos_totais: 101,
+      garante_acertos: 4, acertos_necessarios: 5,
+    })).toBe('MS-DESD-22-6-101-4em5');
+  });
+
+  // Loterias: todas as conhecidas, mais duas desconhecidas (os dois lados têm
+  // de cair no mesmo 'OT').
+  const LOTERIAS = [...Object.keys(SIGLA_LOTERIA), 'nao-existe', ''];
+  // Tipos: todos os válidos, mais um fora da lista (os dois lados têm de usar o
+  // tipo inteiro quando não há abreviação).
+  const TIPOS = [...TIPOS_ESTRATEGIA, 'INVENTADO'];
+
+  // Combinações dos cinco números, incluindo campos faltando em todas as
+  // posições e a promessa pela metade (um dos dois números ausente).
+  const VALORES = {
+    universo: [null, 22, 60],
+    dezenas_por_jogo: [null, 6],
+    jogos_totais: [null, 101],
+    garante_acertos: [null, 4],
+    acertos_necessarios: [null, 5],
+  };
+  const CASOS_DESDOBRAMENTO = Object.entries(VALORES).reduce(
+    (acc, [campo, opcoes]) => acc.flatMap(caso => opcoes.map(v => ({ ...caso, [campo]: v }))),
+    [{}],
+  );
+
+  // O espelho recebe as chaves do corpo da requisição (snake_case) e a função
+  // canônica as do Worker (camelCase). A tradução é explícita: se alguém
+  // renomear uma chave de um dos lados, o campo chega `undefined` lá e o nome
+  // diverge — que é exatamente o que este teste tem de pegar.
+  const paraServidor = d => ({
+    universo: d.universo,
+    dezenasPorJogo: d.dezenas_por_jogo,
+    jogosTotais: d.jogos_totais,
+    garanteAcertos: d.garante_acertos,
+    acertosNecessarios: d.acertos_necessarios,
+  });
+
+  it('dá o mesmo nome em toda a varredura de casos', () => {
+    const divergencias = [];
+    let comparados = 0;
+    for (const loteria of LOTERIAS) {
+      for (const tipo of TIPOS) {
+        for (const d of CASOS_DESDOBRAMENTO) {
+          const daTela = nomeAdmin(loteria, tipo, d);
+          const doServidor = nomeAutomaticoConjunto(loteria, tipo, paraServidor(d));
+          comparados += 1;
+          if (daTela !== doServidor) {
+            divergencias.push({ loteria, tipo, d, daTela, doServidor });
+          }
+        }
+      }
+    }
+    // Guarda contra um teste que "passa" sem comparar nada: a varredura tem de
+    // ser grande mesmo (8 loterias × 6 tipos × 48 combinações).
+    expect(comparados).toBe(LOTERIAS.length * TIPOS.length * CASOS_DESDOBRAMENTO.length);
+    expect(comparados).toBeGreaterThan(600);
+    expect(divergencias).toEqual([]);
+  });
+
+  it('sem desdobramento nenhum número entra no nome, dos dois lados', () => {
+    const cheio = {
+      universo: 22, dezenas_por_jogo: 6, jogos_totais: 101,
+      garante_acertos: 4, acertos_necessarios: 5,
+    };
+    for (const tipo of TIPOS_ESTRATEGIA.filter(t => t !== 'DESDOBRAMENTO')) {
+      expect(nomeAdmin('quina', tipo, cheio))
+        .toBe(nomeAutomaticoConjunto('quina', tipo, paraServidor(cheio)));
+      expect(nomeAdmin('quina', tipo, cheio)).toBe(`QN-${tipo === 'SURPRESINHA' ? 'SURP' : tipo === 'FECHAMENTO' ? 'FECH' : tipo}`);
+    }
+  });
+
+  it('a função canônica também aceita desdobramento sem argumento', () => {
+    expect(nomeAdmin('lotofacil', 'DESDOBRAMENTO')).toBe(nomeAutomaticoConjunto('lotofacil', 'DESDOBRAMENTO'));
+  });
+});
