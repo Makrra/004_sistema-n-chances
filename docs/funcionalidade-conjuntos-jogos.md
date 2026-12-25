@@ -169,12 +169,15 @@ grava.
 >   aparecem no seletor e são **apagadas** ao aplicar;
 > - o comprovante antigo, da versão de um só por bolão, também não aparece e é
 >   apagado;
-> - jogos digitados à mão são substituídos;
-> - **conjunto aplicado sem nenhum comprovante não reaparece na lista**, porque
->   não gerou aposta. Se você não o adicionar de novo, os jogos dele saem do
->   bolão.
+> - jogos digitados à mão são substituídos.
+>
+> Conjunto aplicado **sem nenhum comprovante** reaparece na lista normalmente:
+> toda aplicação vira aposta (seção 8.6).
 >
 > Antes de aplicar, confira se **todos** os conjuntos do bolão estão na lista.
+>
+> **Para corrigir só um número de comprovante, não use este botão**: use
+> **Salvar comprovante** na aposta (seção 5.3).
 
 Antes de gravar, a tela junta num único aviso o que for o caso: que os jogos
 serão substituídos; quantos comprovantes o bolão tem hoje e quantos passará a
@@ -196,27 +199,38 @@ dele**, inclusive o antigo, da versão anterior. Um comprovante só vale como
 prova enquanto atesta *aqueles* jogos: se os jogos mudam, ele passa a ser prova
 falsa.
 
-A tela avisa antes, dizendo quantos comprovantes saem. **Cancelar não grava
-nada.** Para ter os comprovantes de volta, adicione os conjuntos de novo,
-redigite os comprovantes e aplique.
+A tela avisa antes, dizendo quantos comprovantes saem **e quantas apostas
+registradas serão apagadas** — porque salvar jogos digitados também apaga o
+**vínculo com os conjuntos aplicados**: a lista de conjuntos do modal fica
+vazia e não há como restaurá-la (é dela que ela é reconstruída). O aviso sai
+mesmo quando nenhuma aposta tem comprovante; antes, nesse caso, o vínculo sumia
+em silêncio. **Cancelar não grava nada.** Para ter os comprovantes de volta,
+adicione os conjuntos de novo, redigite os comprovantes e aplique.
 
 Consequência: um bolão com jogos apenas digitados não tem comprovante para
 exibir. Se o grupo precisa da prova, cadastre os jogos como conjunto e aplique-o.
 
 ### 5.3 Corrigir um comprovante já gravado
 
-Abra **🎱 Jogos**, corrija o campo no item do conjunto e toque em **🎲 Aplicar
-conjuntos**.
+Abra **🎱 Jogos**, corrija o campo na aposta e toque em **Salvar comprovante**,
+o botão da própria aposta. Isso grava **só os três campos daquela aposta**: não
+encosta nos jogos, nas outras apostas, na estratégia nem no conjunto de origem.
+O bolão pode já ter participantes — nada muda para eles.
 
-> **Limitação conhecida:** não existe como editar só o comprovante. Corrigir um
-> número **reaplica os conjuntos como estão hoje**. Se um deles foi editado
-> depois da primeira aplicação, os jogos do bolão **mudam junto**, mesmo que
-> você só quisesse acertar um dígito, e o bolão pode já ter participantes. A
-> estratégia do bolão também é recalculada, e a pergunta de jogos repetidos é
-> feita de novo (responda como da primeira vez). Valem ainda todos os cuidados
-> da seção 5.1.
->
-> Se o conjunto foi editado e os jogos não podem mudar, **não aplique**.
+Apagar o comprovante é uma edição legítima: esvazie os três campos e salve
+(a tela confirma antes). A aposta sai da lista de apostas registradas da página
+pública, mas continua existindo e com o conjunto de origem preservado, pronta
+para receber um comprovante novo.
+
+**Os dois botões não fazem a mesma coisa:**
+
+| Quero | Botão | O que acontece |
+| --- | --- | --- |
+| acertar número, data ou horário de uma aposta | **Salvar comprovante** (na aposta) | grava só aquele comprovante |
+| mudar QUAIS conjuntos o bolão tem | **🎲 Aplicar conjuntos** | substitui todos os jogos, todas as apostas e a estratégia (seção 5.1) |
+
+Aposta recém-adicionada no seletor ainda não existe no banco: ela não tem
+**Salvar comprovante**, só entra pelo **Aplicar conjuntos**.
 
 ### Bolões que já estavam no ar
 
@@ -238,7 +252,9 @@ apagados e um conjunto arquivado pode voltar quando a tela existir.
 
 - O único registro de qual bolão usou qual conjunto está nas apostas, e serve
   para preencher o modal 🎱 Jogos. Não há tela de histórico por conjunto.
-- Não há edição só do comprovante (seção 5.3).
+- Não há tela para editar o comprovante de aposta **sem conjunto de origem**
+  (jogos manuais ou bolão antigo): ela não aparece na lista do modal. A rota
+  `PATCH` aceita qualquer aposta, pela `ordem`.
 - Aplicar sempre substitui; não existe modo de acrescentar aos jogos que o
   bolão já tem.
 - O sistema não gera combinações. O conjunto guarda jogos que você já tem
@@ -368,7 +384,8 @@ pública.
 | PUT | `/api/conjuntos/:id/arquivamento` | `{ "arquivado": false }` | `200 { ok: true, arquivado }`; sem tela no admin (seção 6) |
 | PUT | `/api/boloes/:id/jogos` | `{ jogos, duplicados }` | `200 { ok: true, total }`; `409` jogos repetidos; apaga apostas e comprovante legado |
 | POST | `/api/boloes/:id/jogos/conjuntos` | `{ conjuntos: [{ id, comprovante_numero, comprovante_data, comprovante_horario }], duplicados? }` | ver abaixo |
-| GET | `/api/boloes/:id` | — | traz `apostas`, com `conjunto_id` e os três campos, para o modal preencher o seletor e avisar antes de apagá-las |
+| PATCH | `/api/boloes/:id/apostas/:ordem/comprovante` | `{ comprovante_numero, comprovante_data, comprovante_horario }` (os três opcionais; os três vazios apagam o comprovante) | `200 { ok: true, aposta: { ordem, comprovante_* } }`; `400` formato de data/horário ou `ordem` inválida; `404` bolão inexistente ou bolão sem aposta nessa `ordem`. **Grava só os três campos**: jogos, apostas vizinhas, estratégia e `conjunto_id` ficam intactos |
+| GET | `/api/boloes/:id` | — | traz `apostas`, com `ordem`, `conjunto_id` e os três campos, para o modal preencher o seletor, corrigir o comprovante pela `ordem` e avisar antes de apagá-las |
 | GET | `/api/public/boloes/:codigo` | — | passou a trazer `apostas`, só com os três campos de comprovante |
 
 **Contrato de jogos repetidos**, igual nas quatro rotas que gravam jogos:
@@ -481,8 +498,14 @@ deixar de ter um único bloco `<script>`**.
 
 - **O comprovante mora em dois lugares:** o legado em `bolao_estrategias`
   (um por bolão) e o novo em `bolao_apostas`. Os antigos não foram migrados.
-- **Não há endpoint que edite só o comprovante** (seção 5.3): corrigir exige
-  reaplicar os conjuntos.
+- **A aposta é identificada pela `ordem` dentro do bolão**, não por id:
+  `PATCH /api/boloes/:id/apostas/:ordem/comprovante`. O `UNIQUE (bolao_id,
+  ordem)` já garante a chave, é o que a tela tem em mãos, e o escopo pelo bolão
+  fica estrutural — não há como passar o id de um bolão com a aposta de outro.
+  O preço: renumerar apostas mudaria a chave, e hoje só `aplicarConjuntos`
+  numera (do zero, 1..n), então não acontece.
+- **A rota `PATCH` não tem `atualizado_em`**: `bolao_apostas` (0013) não tem a
+  coluna, e um `UPDATE` de três campos não justificou migração.
 - **Toda aplicação de conjunto vira aposta, com comprovante ou sem.** É o que
   faz o modal 🎱 Jogos restaurar a lista inteira de conjuntos aplicados (seção
   5.1) — sem isso, o conjunto sem comprovante sumia da lista e os jogos dele

@@ -170,7 +170,7 @@ describe('GET /api/boloes/:id — apostas registradas', () => {
 
     await inserirAposta(bolaoId, { ordem: 1, numero: '111' });
     expect((await (await detail(env, bolaoId)).json()).apostas).toEqual([
-      { comprovante_numero: '111', comprovante_data: null, comprovante_horario: null, conjunto_id: null },
+      { comprovante_numero: '111', comprovante_data: null, comprovante_horario: null, ordem: 1, conjunto_id: null },
     ]);
   });
 

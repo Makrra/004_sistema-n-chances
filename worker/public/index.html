@@ -1619,8 +1619,10 @@ async function abrirJogos(bolaoId) {
     <div class="section-title" style="font-size:.8rem;font-weight:700;color:var(--muted);margin:12px 0 8px">🎲 CONJUNTOS APLICADOS E COMPROVANTES</div>
     <div style="font-size:.75rem;color:var(--muted);margin-bottom:8px">
       Os conjuntos abaixo são os que já estão aplicados neste bolão, com os comprovantes de cada aposta.
-      Corrija o que precisar (ou adicione/remova conjuntos) e clique em <b>Aplicar conjuntos</b>.
-      Aplicar SUBSTITUI os jogos e os comprovantes do bolão.
+      <b>Para corrigir só um comprovante</b> (número, data ou horário), edite os campos da aposta e clique em
+      <b>Salvar comprovante</b> nela: isso não encosta nos jogos nem nas outras apostas.
+      <b>Aplicar conjuntos</b> é outra coisa: serve para mudar QUAIS conjuntos o bolão tem, e
+      SUBSTITUI todos os jogos e todos os comprovantes do bolão.
     </div>
     <div id="jg-conjuntos"></div>
     <button class="btn btn-sm" style="background:var(--green);color:#fff;margin:10px 0 16px"
@@ -1694,6 +1696,10 @@ function conjuntosAplicadosDoBolao(bolao) {
     .filter(a => a.conjunto_id)
     .map(a => ({
       id: a.conjunto_id,
+      // `ordem` marca a aposta JÁ GRAVADA: é a chave do PATCH que corrige só o
+      // comprovante. Item sem `ordem` é conjunto recém-adicionado na tela, que
+      // ainda não existe no banco — para ele só existe "Aplicar conjuntos".
+      ordem: a.ordem,
       comprovante_numero: a.comprovante_numero || '',
       comprovante_data: a.comprovante_data || '',
       comprovante_horario: a.comprovante_horario || '',
@@ -1763,14 +1769,27 @@ async function salvarJogos() {
   const bolao = jgBolao;
 
   const comprovantes = apostasComProva(bolao.apostas).length || (bolao.comprovanteLegado ? 1 : 0);
-  const aviso = comprovantes
-    ? `Este bolão tem ${comprovantes} comprovante(s) de aposta` +
+  // "Salvar jogos" roda um DELETE FROM bolao_apostas: além dos comprovantes,
+  // perde-se o VÍNCULO com os conjuntos aplicados — a lista de conjuntos deste
+  // bolão some, e não há como restaurá-la (é ela que se reconstrói a partir
+  // destas linhas). Com todas as apostas sem comprovante, o aviso era `null` e
+  // a lista sumia em silêncio; por isso o vínculo entra na conta aqui.
+  const vinculos = (bolao.apostas || []).filter(a => a.conjunto_id).length;
+  const partesAviso = [];
+  if (comprovantes) {
+    partesAviso.push(`Este bolão tem ${comprovantes} comprovante(s) de aposta` +
       (apostasComProva(bolao.apostas).length ? ', vindos dos conjuntos aplicados' : '') + '. ' +
-      'Salvar os jogos digitados remove esses comprovantes da página pública. Continuar?'
-    : bolao.comprovanteIncerto
-      ? 'Não foi possível verificar se este bolão tem comprovante de aposta. ' +
-        'Se tiver, salvar os jogos digitados o remove da página pública. Continuar?'
-      : null;
+      'Salvar os jogos digitados remove esses comprovantes da página pública.');
+  } else if (bolao.comprovanteIncerto) {
+    partesAviso.push('Não foi possível verificar se este bolão tem comprovante de aposta. ' +
+      'Se tiver, salvar os jogos digitados o remove da página pública.');
+  }
+  if (vinculos) {
+    partesAviso.push(`Salvar também apaga as ${vinculos} aposta(s) registrada(s) deste bolão: ` +
+      'a lista de conjuntos aplicados acima fica vazia e não há como restaurá-la. ' +
+      'Para corrigir só um comprovante, use "Salvar comprovante" na aposta.');
+  }
+  const aviso = partesAviso.length ? partesAviso.join('\n\n') + '\n\nContinuar?' : null;
   if (aviso && !confirm(aviso)) return;
 
   const corpo = { jogos: lidos.jogos };
@@ -3610,9 +3629,16 @@ function renderConjuntosAdicionados(prefixo = 'nb') {
       <div style="border:1px solid var(--border);border-radius:8px;padding:8px;margin-bottom:6px">
         <div style="display:flex;gap:8px;align-items:center;justify-content:space-between">
           <div><strong>${i + 1}.</strong> ${rotulo} — ${c?.total_jogos ?? '?'} jogo(s)</div>
-          <button type="button" class="btn btn-sm" style="background:var(--border);color:var(--muted)"
-                  onclick="removerConjuntoAdicionado('${prefixo}', ${i})">Remover</button>
+          <div style="display:flex;gap:6px">
+            ${item.ordem ? `<button type="button" class="btn btn-sm" style="background:var(--green);color:#fff"
+                    onclick="salvarComprovanteAposta('${prefixo}', ${i})">Salvar comprovante</button>` : ''}
+            <button type="button" class="btn btn-sm" style="background:var(--border);color:var(--muted)"
+                    onclick="removerConjuntoAdicionado('${prefixo}', ${i})">Remover</button>
+          </div>
         </div>
+        <div style="font-size:.68rem;color:var(--muted);margin-top:4px">${item.ordem
+          ? `Aposta ${item.ordem}, já gravada — "Salvar comprovante" corrige só os três campos abaixo.`
+          : 'Ainda não aplicado: os campos abaixo só são gravados por "Aplicar conjuntos".'}</div>
         <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-top:6px">
           ${campo(i, 'comprovante_numero', item.comprovante_numero, 'Nº do comprovante')}
           ${campo(i, 'comprovante_data', item.comprovante_data, 'AAAA-MM-DD')}
@@ -3621,6 +3647,44 @@ function renderConjuntosAdicionados(prefixo = 'nb') {
       </div>
     `;
   }).join('');
+}
+
+// Corrige SÓ o comprovante de uma aposta já gravada, pelo
+// PATCH /boloes/:id/apostas/:ordem/comprovante. É o caminho oposto ao de
+// "Aplicar conjuntos": aqui nada mais do bolão é tocado — nem jogos, nem as
+// outras apostas, nem o conjunto de origem. Era exatamente isso que faltava:
+// antes, um número digitado errado só saía reaplicando os conjuntos, e se o
+// conjunto tivesse sido editado depois de aplicado os jogos trocavam junto.
+//
+// Só aparece para item com `ordem` (aposta que existe no banco) e só no modal
+// 🎱 Jogos, que é onde há bolão aberto.
+async function salvarComprovanteAposta(prefixo, posicao) {
+  const item = (conjuntosAdicionados[prefixo] || [])[posicao];
+  if (!item || !item.ordem || prefixo !== 'jg' || !jgBolao) return;
+
+  const corpo = {
+    comprovante_numero: (item.comprovante_numero || '').trim() || null,
+    comprovante_data: (item.comprovante_data || '').trim() || null,
+    comprovante_horario: (item.comprovante_horario || '').trim() || null,
+  };
+  // Mesma conferência de formato de "Aplicar conjuntos", para o erro apontar a
+  // aposta antes de ir ao servidor.
+  const erro = erroComprovantesConjuntos([{ ...corpo, id: item.id }]);
+  if (erro) { toast(erro, true); return; }
+
+  const vazio = !corpo.comprovante_numero && !corpo.comprovante_data && !corpo.comprovante_horario;
+  if (vazio && !confirm(`Apagar o comprovante da aposta ${item.ordem}? ` +
+    'Ela sai da lista de apostas registradas da página pública. Continuar?')) return;
+
+  const res = await api.patch(`/boloes/${jgBolao.id}/apostas/${item.ordem}/comprovante`, corpo);
+  if (res.error) { toast('Erro: ' + res.error.message, true); return; }
+
+  // O que está na tela agora é o que está gravado: os avisos de "Salvar jogos" e
+  // de "Aplicar conjuntos" contam as apostas COM comprovante, e contariam
+  // errado se `jgBolao.apostas` ficasse com o valor antigo.
+  const aposta = (jgBolao.apostas || []).find(a => a.ordem === item.ordem);
+  if (aposta) Object.assign(aposta, res.data?.aposta || corpo);
+  toast(`Comprovante da aposta ${item.ordem} salvo!`);
 }
 
 // As chaves são exatamente as que o endpoint espera (e as que

@@ -288,3 +288,64 @@ export async function aplicarConjuntos(env, request, bolaoId) {
 
   return json({ ok: true, total: plano.jogos.length });
 }
+
+// ============================================================
+// COMPROVANTE DE UMA APOSTA JÁ GRAVADA
+// ============================================================
+// PATCH /api/boloes/:id/apostas/:ordem/comprovante — corrige SÓ os três campos
+// de comprovante de uma aposta registrada. Não toca nos jogos, nas apostas
+// vizinhas, na estratégia nem no `conjunto_id`.
+//
+// Existe porque, sem ela, corrigir um número digitado errado só era possível
+// reaplicando os conjuntos — e se o conjunto tivesse sido editado em 🎲
+// Conjuntos depois de aplicado, a correção trocava junto os jogos de um bolão
+// que pode já ter participantes.
+//
+// A aposta é identificada pela `ordem` dentro do bolão, não por id: é a chave
+// que o UNIQUE (bolao_id, ordem) já garante, é o que a tela do admin tem em mãos
+// (ela reconstrói a lista a partir de `GET /boloes/:id`), e o escopo pelo bolão
+// fica estrutural — não há como passar o id de um bolão e a aposta de outro,
+// porque o WHERE casa os dois. Id de aposta exigiria expor mais um identificador
+// e um check de posse escrito à mão, que dá para esquecer.
+//
+// Sem `atualizado_em`: a tabela não tem a coluna (0013), e um UPDATE de três
+// campos não justifica migração.
+export async function editarComprovanteAposta(env, request, bolaoId, ordem) {
+  await getBolaoOrThrow(env, bolaoId);
+
+  const posicao = Number(ordem);
+  if (!Number.isInteger(posicao) || posicao < 1) {
+    throw new ApiError(400, 'Ordem da aposta inválida.');
+  }
+
+  const aposta = await env.DB.prepare(
+    `SELECT id FROM bolao_apostas WHERE bolao_id=? AND ordem=?`
+  ).bind(bolaoId, posicao).first();
+  if (!aposta) throw new ApiError(404, 'Aposta não encontrada neste bolão.');
+
+  // A MESMA leitura de aplicarConjuntos e putEstrategia: apara, trata só
+  // espaços como ausência e recusa formato errado ANTES de qualquer gravação.
+  // Reusar é o que garante `null` em vez de '' — a consulta pública filtra por
+  // `IS NOT NULL`, então uma string vazia gravada aqui criaria aposta que entra
+  // no JSON público sem nada a exibir. Comprovante segue OPCIONAL: limpar os
+  // três campos é uma edição legítima.
+  const { comprovanteNumero, comprovanteData, comprovanteHorario } = lerComprovante(await readJson(request));
+
+  try {
+    await env.DB.prepare(`
+      UPDATE bolao_apostas
+      SET comprovante_numero=?, comprovante_data=?, comprovante_horario=?
+      WHERE id=?
+    `).bind(comprovanteNumero, comprovanteData, comprovanteHorario, aposta.id).run();
+  } catch (err) { throw classifyD1Error(err); }
+
+  return json({
+    ok: true,
+    aposta: {
+      ordem: posicao,
+      comprovante_numero: comprovanteNumero,
+      comprovante_data: comprovanteData,
+      comprovante_horario: comprovanteHorario,
+    },
+  });
+}

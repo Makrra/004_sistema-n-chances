@@ -147,9 +147,10 @@ export function serializeAposta(row) {
 }
 
 // A mesma aposta para o admin (atrás do Cloudflare Access), com o conjunto de
-// origem. NUNCA usar em rota pública.
+// origem e a `ordem` — a chave pela qual a tela corrige o comprovante
+// (PATCH /boloes/:id/apostas/:ordem/comprovante). NUNCA usar em rota pública.
 export function serializeApostaAdmin(row) {
-  return { ...serializeAposta(row), conjunto_id: row.conjunto_id ?? null };
+  return { ...serializeAposta(row), ordem: row.ordem, conjunto_id: row.conjunto_id ?? null };
 }
 
 export function serializeJogo(row, dezenasSorteadas = null) {
