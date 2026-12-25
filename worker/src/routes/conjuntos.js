@@ -4,9 +4,12 @@
 import { json, readJson, requireString } from '../lib/http.js';
 import { ApiError, classifyD1Error } from '../lib/errors.js';
 import { newId, nowIso } from '../lib/ids.js';
-import { LOTERIAS, validarJogo } from '../lib/loterias.js';
+import { LOTERIAS, regrasLoteria, validarJogo } from '../lib/loterias.js';
 import { serializeConjunto } from '../lib/serializers.js';
-import { TIPOS_ESTRATEGIA, TIPO_SEM_DEZENAS_BASE } from '../lib/estrategias.js';
+import {
+  TIPOS_ESTRATEGIA, TIPO_SEM_DEZENAS_BASE, TIPO_COM_DESDOBRAMENTO,
+  CAMPOS_DESDOBRAMENTO, nomeAutomaticoConjunto,
+} from '../lib/estrategias.js';
 import { planJogosRepetidos, lerDuplicados } from '../lib/conjuntos.js';
 
 // Campo opcional do comprovante: vazio é ausência; preenchido precisa estar no
@@ -31,11 +34,62 @@ export function lerComprovante(body) {
   };
 }
 
+// Os cinco campos do desdobramento (migração 0015). Inteiro positivo ou nulo —
+// nada de texto, porque o nome automático e a tela leem esses números. Em
+// qualquer tipo que não seja DESDOBRAMENTO os valores são DESCARTADOS em
+// silêncio e nem chegam a ser validados, mesma política com que TERCEIROS já
+// descarta dezenas_base (ver estrategias.js).
+function lerDesdobramento(estrategia, tipo, loteria) {
+  const vazio = {
+    universo: null, dezenasPorJogo: null, jogosTotais: null,
+    garanteAcertos: null, acertosNecessarios: null,
+  };
+  if (tipo !== TIPO_COM_DESDOBRAMENTO) return vazio;
+
+  const lido = {};
+  for (const campo of Object.keys(CAMPOS_DESDOBRAMENTO)) {
+    const bruto = estrategia[campo];
+    if (bruto == null || bruto === '') { lido[campo] = null; continue; }
+    const n = Number(bruto);
+    if (!Number.isInteger(n) || n <= 0) {
+      throw new ApiError(400, `${campo} deve ser um número inteiro maior que zero.`);
+    }
+    lido[campo] = n;
+  }
+
+  const regra = regrasLoteria(loteria);
+  const { universo, dezenas_por_jogo: dezenasPorJogo, jogos_totais: jogosTotais } = lido;
+  const { garante_acertos: garanteAcertos, acertos_necessarios: acertosNecessarios } = lido;
+
+  if (universo != null && regra.faixaMax != null && universo > regra.faixaMax) {
+    throw new ApiError(400, `Universo de no máximo ${regra.faixaMax} números para ${regra.nome}.`);
+  }
+  if (dezenasPorJogo != null && regra.dezenasMin != null && dezenasPorJogo < regra.dezenasMin) {
+    throw new ApiError(400, `Mínimo de ${regra.dezenasMin} dezenas por jogo para ${regra.nome}.`);
+  }
+  if (dezenasPorJogo != null && regra.dezenasMax != null && dezenasPorJogo > regra.dezenasMax) {
+    throw new ApiError(400, `Máximo de ${regra.dezenasMax} dezenas por jogo para ${regra.nome}.`);
+  }
+  if (universo != null && acertosNecessarios != null && acertosNecessarios > universo) {
+    throw new ApiError(400, `Não dá para acertar ${acertosNecessarios} números num universo de ${universo}.`);
+  }
+  // Não se garante uma quina (5) acertando só 4 números do universo.
+  if (garanteAcertos != null && acertosNecessarios != null && garanteAcertos > acertosNecessarios) {
+    throw new ApiError(400, `A estratégia não garante ${garanteAcertos} acertos com apenas ${acertosNecessarios} números acertados.`);
+  }
+
+  return { universo, dezenasPorJogo, jogosTotais, garanteAcertos, acertosNecessarios };
+}
+
 // Valida e normaliza o corpo de criação/atualização. Lança ApiError na
 // primeira coisa errada — o organizador corrige uma por vez, e é o que o
 // admin já espera das outras telas.
 function lerCorpo(body) {
-  const nome = requireString(body, 'nome');
+  // `nome_automatico: true` no corpo diz que o nome foi gerado pelo servidor,
+  // não digitado: nesse caso `nome` é dispensável (o servidor o monta) e uma
+  // colisão vira sufixo em vez de 409. Ver resolverNome().
+  const nomeAutomatico = body.nome_automatico === true;
+  const nome = nomeAutomatico ? String(body.nome || '').trim() : requireString(body, 'nome');
   const loteria = requireString(body, 'loteria');
   if (!LOTERIAS[loteria]) throw new ApiError(400, `Loteria desconhecida: ${loteria}`);
 
@@ -47,6 +101,8 @@ function lerCorpo(body) {
     && Array.isArray(estrategia.dezenas_base) && estrategia.dezenas_base.length
     ? JSON.stringify(estrategia.dezenas_base.map(Number))
     : null;
+
+  const desdobramento = lerDesdobramento(estrategia, tipo, loteria);
 
   const jogosInput = body.jogos;
   if (!Array.isArray(jogosInput) || jogosInput.length === 0) {
@@ -63,9 +119,11 @@ function lerCorpo(body) {
 
   return {
     nome,
+    nomeAutomatico,
     loteria,
     tipo,
     dezenasBase,
+    desdobramento,
     descricao: estrategia.descricao || null,
     observacao: body.observacao || null,
     jogos: jogosInput.map(dezenas => dezenas.map(Number)),
@@ -92,6 +150,26 @@ async function getConjuntoOrThrow(env, id) {
   const row = await env.DB.prepare(`SELECT * FROM conjuntos_jogos WHERE id=?`).bind(id).first();
   if (!row) throw new ApiError(404, 'Conjunto não encontrado.');
   return row;
+}
+
+// Nome final do conjunto. Digitado pelo organizador: devolvido como veio, e
+// uma colisão continua dando o 409 de sempre (ele escolheu o nome, só ele pode
+// trocar). Automático: o servidor monta o nome a partir da loteria, do tipo e
+// dos números do desdobramento e, se esse nome já existir nessa loteria,
+// acrescenta o menor sufixo livre (`-2`, `-3`, ...) em vez de recusar — dois
+// desdobramentos com os mesmos números geram o mesmo nome de propósito.
+// `idAtual` sai da conta na edição: o conjunto não colide consigo mesmo.
+async function resolverNome(env, dados, idAtual = null) {
+  if (!dados.nomeAutomatico) return dados.nome;
+  const base = nomeAutomaticoConjunto(dados.loteria, dados.tipo, dados.desdobramento);
+  const { results } = await env.DB.prepare(
+    `SELECT nome FROM conjuntos_jogos WHERE loteria=? AND (? IS NULL OR id<>?)`
+  ).bind(dados.loteria, idAtual, idAtual).all();
+  const usados = new Set(results.map(r => r.nome));
+  if (!usados.has(base)) return base;
+  let n = 2;
+  while (usados.has(`${base}-${n}`)) n++;
+  return `${base}-${n}`;
 }
 
 export async function listar(env, request) {
@@ -128,21 +206,27 @@ export async function criar(env, request) {
   if (!plano.ok) return json({ ok: false, duplicados: plano.repetidos }, 409);
   const id = newId();
   const agora = nowIso();
+  const nome = await resolverNome(env, dados);
 
   try {
     await env.DB.batch([
       env.DB.prepare(`
         INSERT INTO conjuntos_jogos (id, nome, loteria, estrategia_tipo, estrategia_dezenas_base,
-                                     estrategia_descricao, observacao, criado_em)
-        VALUES (?,?,?,?,?,?,?,?)
-      `).bind(id, dados.nome, dados.loteria, dados.tipo, dados.dezenasBase,
-        dados.descricao, dados.observacao, agora),
+                                     estrategia_descricao, estrategia_universo,
+                                     estrategia_dezenas_por_jogo, estrategia_jogos_totais,
+                                     estrategia_garante_acertos, estrategia_acertos_necessarios,
+                                     observacao, criado_em)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
+      `).bind(id, nome, dados.loteria, dados.tipo, dados.dezenasBase,
+        dados.descricao, dados.desdobramento.universo, dados.desdobramento.dezenasPorJogo,
+        dados.desdobramento.jogosTotais, dados.desdobramento.garanteAcertos,
+        dados.desdobramento.acertosNecessarios, dados.observacao, agora),
       ...statementsItens(env, id, plano.jogos, agora),
     ]);
   } catch (err) {
     const classificado = classifyD1Error(err);
     if (classificado.status === 409) {
-      throw new ApiError(409, `Já existe um conjunto chamado "${dados.nome}" nessa loteria.`);
+      throw new ApiError(409, `Já existe um conjunto chamado "${nome}" nessa loteria.`);
     }
     throw classificado;
   }
@@ -162,23 +246,28 @@ export async function atualizar(env, request, id) {
   const plano = planJogosRepetidos(dados.jogos, dados.duplicados);
   if (!plano.ok) return json({ ok: false, duplicados: plano.repetidos }, 409);
   const agora = nowIso();
+  const nome = await resolverNome(env, dados, id);
 
   try {
     await env.DB.batch([
       env.DB.prepare(`
         UPDATE conjuntos_jogos
         SET nome=?, loteria=?, estrategia_tipo=?, estrategia_dezenas_base=?,
-            estrategia_descricao=?, observacao=?, atualizado_em=?
+            estrategia_descricao=?, estrategia_universo=?, estrategia_dezenas_por_jogo=?,
+            estrategia_jogos_totais=?, estrategia_garante_acertos=?,
+            estrategia_acertos_necessarios=?, observacao=?, atualizado_em=?
         WHERE id=?
-      `).bind(dados.nome, dados.loteria, dados.tipo, dados.dezenasBase,
-        dados.descricao, dados.observacao, agora, id),
+      `).bind(nome, dados.loteria, dados.tipo, dados.dezenasBase,
+        dados.descricao, dados.desdobramento.universo, dados.desdobramento.dezenasPorJogo,
+        dados.desdobramento.jogosTotais, dados.desdobramento.garanteAcertos,
+        dados.desdobramento.acertosNecessarios, dados.observacao, agora, id),
       env.DB.prepare(`DELETE FROM conjunto_jogos_itens WHERE conjunto_id=?`).bind(id),
       ...statementsItens(env, id, plano.jogos, agora),
     ]);
   } catch (err) {
     const classificado = classifyD1Error(err);
     if (classificado.status === 409) {
-      throw new ApiError(409, `Já existe um conjunto chamado "${dados.nome}" nessa loteria.`);
+      throw new ApiError(409, `Já existe um conjunto chamado "${nome}" nessa loteria.`);
     }
     throw classificado;
   }

@@ -99,9 +99,17 @@ describe('migrações 0011-0014 — conjunto como aposta', () => {
     await applyD1Migrations(env.DB, todas.slice(corte));
 
     const row = await env.DB.prepare(`SELECT * FROM conjuntos_jogos WHERE id=?`).bind(id).first();
-    // A 0014, também reaplicada aqui, remove o comprovante do conjunto.
+    // A 0014, também reaplicada aqui, remove o comprovante do conjunto; a 0015
+    // acrescenta os cinco campos do desdobramento, nulos num conjunto antigo.
     const { comprovante_numero, comprovante_data, comprovante_horario, ...esperado } = conjunto;
-    expect(row).toEqual(esperado);
+    expect(row).toEqual({
+      ...esperado,
+      estrategia_universo: null,
+      estrategia_dezenas_por_jogo: null,
+      estrategia_jogos_totais: null,
+      estrategia_garante_acertos: null,
+      estrategia_acertos_necessarios: null,
+    });
 
     const est = await env.DB.prepare(`SELECT * FROM bolao_estrategias WHERE bolao_id=?`).bind(bolaoId).first();
     expect(est).toEqual(estrategia);

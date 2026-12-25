@@ -307,6 +307,7 @@ novo da funcionalidade entra dentro desse bloco.
 | `0012_estrategia_terceiros.sql` | **Recria** `conjuntos_jogos` e `bolao_estrategias` para aceitar `TERCEIROS` no `CHECK` |
 | `0013_bolao_apostas.sql` | Cria `bolao_apostas` |
 | `0014_comprovante_na_aplicacao.sql` | `DROP COLUMN` dos três `comprovante_*` de `conjuntos_jogos`; `ADD COLUMN conjunto_id` em `bolao_apostas`, com índice |
+| `0015_desdobramento_campos.sql` | `ADD COLUMN` dos cinco campos do desdobramento em `conjuntos_jogos` (aditiva) |
 
 `conjuntos_jogos`:
 
@@ -317,7 +318,12 @@ novo da funcionalidade entra dentro desse bloco.
 | `loteria` | `TEXT NOT NULL` | Chave de `LOTERIAS` |
 | `estrategia_tipo` | `TEXT NOT NULL DEFAULT 'SIMPLES'` | `CHECK` em `SIMPLES`, `DESDOBRAMENTO`, `FECHAMENTO`, `SURPRESINHA`, `TERCEIROS` |
 | `estrategia_dezenas_base` | `TEXT` | JSON, ex. `"[1,4,7,12]"`; sempre `NULL` em `TERCEIROS` |
-| `estrategia_descricao` | `TEXT` | Opcional |
+| `estrategia_descricao` | `TEXT` | Opcional; em `DESDOBRAMENTO` a tela nem oferece o campo (os cinco de baixo o substituem) |
+| `estrategia_universo` | `INTEGER` | 0015; quantos números a estratégia usa (ex. 22). Só `DESDOBRAMENTO` |
+| `estrategia_dezenas_por_jogo` | `INTEGER` | 0015; dezenas de cada jogo (ex. 6 na Mega-Sena). Só `DESDOBRAMENTO` |
+| `estrategia_jogos_totais` | `INTEGER` | 0015; quantos jogos o desdobramento gera (ex. 101). Só `DESDOBRAMENTO` |
+| `estrategia_garante_acertos` | `INTEGER` | 0015; quantos acertos a promessa garante (ex. 4, uma quadra). Só `DESDOBRAMENTO` |
+| `estrategia_acertos_necessarios` | `INTEGER` | 0015; com quantos números acertados do universo (ex. 5). Só `DESDOBRAMENTO` |
 | `observacao` | `TEXT` | Opcional, só para o organizador |
 | `arquivado_em` | `TEXT` | ISO 8601; preenchido = fora das listas e do seletor |
 | `criado_em` | `TEXT NOT NULL` | ISO 8601, escrito pelo Worker |
@@ -325,6 +331,12 @@ novo da funcionalidade entra dentro desse bloco.
 
 `UNIQUE INDEX idx_conjuntos_nome (loteria, nome)` — nomes iguais em loterias
 diferentes são permitidos; na mesma loteria, não.
+
+As cinco colunas da 0015 são todas opcionais (`NULL`) e não têm `CHECK`: a
+coerência depende da loteria e é validada no Worker (seção 8.3), onde a
+mensagem de erro consegue explicar o que está errado. Em `DESDOBRAMENTO` elas
+continuam opcionais — o organizador pode ainda não saber os números —, mas as
+que ele preencher precisam ser coerentes entre si.
 
 `conjunto_jogos_itens`:
 
@@ -377,7 +389,7 @@ pública.
 | Método | Rota | Corpo | Resposta |
 | --- | --- | --- | --- |
 | GET | `/api/conjuntos?loteria=&incluir_arquivados=1` | — | `200 { conjuntos: [...] }`, com estratégia e `total_jogos` |
-| POST | `/api/conjuntos` | `{ nome, loteria, estrategia: { tipo, dezenas_base, descricao }, observacao, jogos, duplicados }` (campos `comprovante_*` são ignorados) | `200 { conjunto }`; `400` jogo inválido, loteria desconhecida, `duplicados` inválido; `409` jogos repetidos ou nome repetido |
+| POST | `/api/conjuntos` | `{ nome, nome_automatico?, loteria, estrategia: { tipo, dezenas_base, descricao, universo, dezenas_por_jogo, jogos_totais, garante_acertos, acertos_necessarios }, observacao, jogos, duplicados }` (campos `comprovante_*` são ignorados) | `200 { conjunto }`; `400` jogo inválido, loteria desconhecida, `duplicados` inválido, campo de desdobramento não inteiro ou incoerente; `409` jogos repetidos ou nome repetido (este último **não** acontece com `nome_automatico: true`) |
 | GET | `/api/conjuntos/:id` | — | `200 { conjunto }` com `jogos`; `404` |
 | PUT | `/api/conjuntos/:id` | igual ao POST | `200 { ok: true, total }`; **substitui o conjunto inteiro**; mesmos `400` e `409` |
 | DELETE | `/api/conjuntos/:id` | — | `200 { ok: true }`; arquiva, não apaga |
@@ -387,6 +399,52 @@ pública.
 | PATCH | `/api/boloes/:id/apostas/:ordem/comprovante` | `{ comprovante_numero, comprovante_data, comprovante_horario }` (os três opcionais; os três vazios apagam o comprovante) | `200 { ok: true, aposta: { ordem, comprovante_* } }`; `400` formato de data/horário ou `ordem` inválida; `404` bolão inexistente ou bolão sem aposta nessa `ordem`. **Grava só os três campos**: jogos, apostas vizinhas, estratégia e `conjunto_id` ficam intactos |
 | GET | `/api/boloes/:id` | — | traz `apostas`, com `ordem`, `conjunto_id` e os três campos, para o modal preencher o seletor, corrigir o comprovante pela `ordem` e avisar antes de apagá-las |
 | GET | `/api/public/boloes/:codigo` | — | passou a trazer `apostas`, só com os três campos de comprovante |
+
+**Desdobramento em números** (0015). Um desdobramento se descreve por números —
+"garante uma quadra acertando 5 de um universo de 22, em 101 jogos" —, e não por
+texto livre. Os cinco campos vão dentro de `estrategia` no corpo e voltam dentro
+de `estrategia` na resposta (`serializeConjunto`), sempre presentes, nulos nos
+outros tipos. Regras, em `lerDesdobramento` (`src/routes/conjuntos.js`):
+
+- Inteiro maior que zero ou nulo. Texto e fração dão `400`.
+- Só valem em `DESDOBRAMENTO`. Em outro tipo são **descartados em silêncio** e
+  nem chegam a ser validados — mesma política com que `TERCEIROS` descarta
+  `dezenas_base` (a tela nem oferece os campos; recusar daria um erro que o
+  organizador não conseguiria explicar).
+- Coerência, pelas regras de `LOTERIAS`/`regrasLoteria`: `universo` ≤ `faixaMax`;
+  `dezenas_por_jogo` entre `dezenasMin` e `dezenasMax`; `acertos_necessarios` ≤
+  `universo`; `garante_acertos` ≤ `acertos_necessarios` (não se garante uma quina
+  acertando só 4).
+- Todos opcionais, inclusive em `DESDOBRAMENTO`: nenhum preenchido é válido.
+- **Privacidade:** `serializeConjunto` só serve às rotas `/api/conjuntos`
+  (admin). Nada disso entra em `/api/public/*`; os testes-sentinela de
+  `test/publico-apostas.test.js` seguem valendo.
+
+**Nome automático do conjunto** (`nomeAutomaticoConjunto(loteria, tipo, desdobramento)`
+em `src/lib/estrategias.js`). Formato compacto: sigla da loteria (reusa
+`SIGLA_LOTERIA` de `negocio.js`) + tipo abreviado (`DESDOBRAMENTO`→`DESD`,
+`SURPRESINHA`→`SURP`, `FECHAMENTO`→`FECH`; `SIMPLES` e `TERCEIROS` inteiros).
+
+- `MS-SIMPLES`, `QN-TERCEIROS`, `LF-FECH`.
+- `MS-DESD-22-6-101-4em5`: universo, dezenas por jogo, jogos totais e a promessa
+  `{garante}em{acertos}`.
+- **Campos ausentes somem do nome** e os outros não mudam de lugar: só universo e
+  jogos totais → `MS-DESD-22-101`; nenhum → `MS-DESD`. A promessa é um segmento
+  só e exige os dois números.
+- `4em5` em vez de uma inicial porque "quadra" e "quina" começam com a mesma
+  letra: na Mega-Sena e na Quina o nome seria ambíguo.
+
+**Unicidade com nome automático.** O índice `(loteria, nome)` é único, e dois
+desdobramentos com os mesmos números geram o mesmo nome. Por isso o corpo aceita
+`nome_automatico: true`, que diz que o nome foi gerado, não digitado:
+
+- com `nome_automatico: true` o servidor **monta** o nome (o campo `nome` do
+  corpo é dispensável e ignorado) e, se já existir, acrescenta o menor sufixo
+  livre: `-2`, `-3`, ... O sufixo é por loteria. Na edição, o conjunto não
+  colide consigo mesmo;
+- sem o sinalizador, nada muda: nome repetido continua dando
+  `409 Já existe um conjunto chamado "X" nessa loteria.` — o organizador
+  escolheu o nome, só ele pode trocá-lo.
 
 **Contrato de jogos repetidos**, igual nas quatro rotas que gravam jogos:
 
@@ -469,9 +527,9 @@ tudo, ou não entra nada.
 
 | Arquivo | Papel |
 | --- | --- |
-| `worker/migrations/0010` a `0014` | Tabelas e colunas (seção 8.2) |
+| `worker/migrations/0010` a `0015` | Tabelas e colunas (seção 8.2) |
 | `worker/src/lib/conjuntos.js` | `planAplicarConjuntos`, `detectarRepetidos`, `planJogosRepetidos` — funções puras, sem banco |
-| `worker/src/lib/estrategias.js` | Lista única de tipos de estratégia |
+| `worker/src/lib/estrategias.js` | Lista única de tipos de estratégia, campos do desdobramento e `nomeAutomaticoConjunto` |
 | `worker/src/routes/conjuntos.js` | CRUD e `lerConjuntos` |
 | `worker/src/routes/jogos.js` | `putJogos`, `putEstrategia` e `aplicarConjuntos` |
 | `worker/src/routes/boloes.js`, `public.js` | Devolvem `apostas` |
@@ -486,6 +544,7 @@ tudo, ou não entra nada.
 | `worker/test/comprovante-aposta.test.js` | `PATCH /boloes/:id/apostas/:ordem/comprovante` — corrige só o comprovante |
 | `worker/test/conjuntos-aplicar.test.js` | Aplicação, comprovantes e fronteira de privacidade |
 | `worker/test/jogos-repetidos.test.js` | O `409` de jogos repetidos no cadastro |
+| `worker/test/conjuntos-desdobramento.test.js` | Migração 0015, validação dos cinco campos, nome automático e sufixo de unicidade |
 | `worker/test/publico-apostas.test.js` | `apostas` na resposta pública e as colunas que a consulta pública busca |
 | `worker/test/publico-formatacao.test.js` | Formatação da data e da linha de aposta |
 

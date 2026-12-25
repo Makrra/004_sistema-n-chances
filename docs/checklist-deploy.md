@@ -35,6 +35,7 @@ comando devolve uma coluna apagada ou um dado sobrescrito. Por isso:
 | `0012_estrategia_terceiros.sql` | **Recria** duas tabelas |
 | `0013_bolao_apostas.sql` | Tabela nova `bolao_apostas` (aditiva) |
 | `0014_comprovante_na_aplicacao.sql` | `DROP COLUMN` das três colunas da 0011; `ADD COLUMN conjunto_id` em `bolao_apostas`, com índice |
+| `0015_desdobramento_campos.sql` | `ADD COLUMN` dos cinco campos do desdobramento em `conjuntos_jogos` — **aditiva** (só `ADD COLUMN`, não recria tabela, nada é apagado) |
 
 **Sobre a 0014:** é só `DROP COLUMN` mais `ADD COLUMN` (e um índice). Não recria
 tabela, portanto não pede o cuidado com cascata que a 0012 exigiu. As colunas

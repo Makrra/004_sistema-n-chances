@@ -221,6 +221,17 @@ export function serializeConjunto(row, itens = null) {
       tipo: row.estrategia_tipo,
       dezenas_base: row.estrategia_dezenas_base ? JSON.parse(row.estrategia_dezenas_base) : null,
       descricao: row.estrategia_descricao,
+      // Campos do desdobramento (migração 0015). Vêm sempre, nulos nos outros
+      // tipos, para a tela não precisar de dois formatos de resposta.
+      // PRIVACIDADE: serializeConjunto só é usado pelas rotas /api/conjuntos
+      // (admin, atrás do Cloudflare Access). A página pública serializa
+      // apostas por outro caminho e não pode ganhar nada daqui — ver os
+      // testes-sentinela em test/publico-apostas.test.js.
+      universo: row.estrategia_universo ?? null,
+      dezenas_por_jogo: row.estrategia_dezenas_por_jogo ?? null,
+      jogos_totais: row.estrategia_jogos_totais ?? null,
+      garante_acertos: row.estrategia_garante_acertos ?? null,
+      acertos_necessarios: row.estrategia_acertos_necessarios ?? null,
     },
     observacao: row.observacao,
     arquivado_em: row.arquivado_em,
