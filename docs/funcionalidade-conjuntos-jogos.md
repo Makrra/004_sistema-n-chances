@@ -236,9 +236,8 @@ apagados e um conjunto arquivado pode voltar quando a tela existir.
 
 ## 7. Limites e o que ficou de fora
 
-- O único registro de qual bolão usou qual conjunto está nas apostas com
-  comprovante, e serve para preencher o modal 🎱 Jogos. Não há tela de histórico
-  por conjunto, e conjunto aplicado sem comprovante não deixa registro.
+- O único registro de qual bolão usou qual conjunto está nas apostas, e serve
+  para preencher o modal 🎱 Jogos. Não há tela de histórico por conjunto.
 - Não há edição só do comprovante (seção 5.3).
 - Aplicar sempre substitui; não existe modo de acrescentar aos jogos que o
   bolão já tem.
@@ -484,8 +483,13 @@ deixar de ter um único bloco `<script>`**.
   (um por bolão) e o novo em `bolao_apostas`. Os antigos não foram migrados.
 - **Não há endpoint que edite só o comprovante** (seção 5.3): corrigir exige
   reaplicar os conjuntos.
-- **Conjunto aplicado sem comprovante não é registrado**, então o modal 🎱 Jogos
-  não consegue restaurá-lo (seção 5.1).
+- **Toda aplicação de conjunto vira aposta, com comprovante ou sem.** É o que
+  faz o modal 🎱 Jogos restaurar a lista inteira de conjuntos aplicados (seção
+  5.1) — sem isso, o conjunto sem comprovante sumia da lista e os jogos dele
+  eram apagados na aplicação seguinte. Em troca, existem apostas sem nada a
+  exibir: a página pública `/jogos_e_resultado/` omite da listagem as apostas
+  sem nenhum dos três campos, para não mostrar linha em branco sob "Apostas
+  registradas".
 - **`PUT /api/boloes/:id/estrategia` continua na API sem campo em tela
   nenhuma.** O único chamador no admin é a réplica de bolão
   (`copiarJogosEstrategia`), que copia tipo, dezenas-base e descrição, sem

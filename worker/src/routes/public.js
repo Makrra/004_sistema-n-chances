@@ -35,9 +35,21 @@ export async function detailPublico(env, codigo) {
     env.DB.prepare(`SELECT * FROM jogos WHERE bolao_id=? ORDER BY ordem`).bind(bolao.id).all(),
     env.DB.prepare(`SELECT * FROM resultados_sorteio WHERE bolao_id=?`).bind(bolao.id).first(),
     // Colunas nomeadas de propósito: conjunto_id não sai do banco nesta rota.
+    //
+    // Só as apostas que têm algo a provar. Todo conjunto aplicado vira aposta
+    // (ver `aplicarConjuntos`), inclusive sem comprovante nenhum — essa linha
+    // existe para o organizador poder corrigir o comprovante depois, e não tem
+    // nada a exibir aqui. Sem este filtro a página mostraria item em branco sob
+    // "Apostas registradas", e um bolão só com apostas sem comprovante ainda
+    // esconderia o comprovante legado da estratégia.
     env.DB.prepare(`
       SELECT ordem, comprovante_numero, comprovante_data, comprovante_horario
-      FROM bolao_apostas WHERE bolao_id=? ORDER BY ordem
+      FROM bolao_apostas
+      WHERE bolao_id=?
+        AND (comprovante_numero IS NOT NULL
+          OR comprovante_data IS NOT NULL
+          OR comprovante_horario IS NOT NULL)
+      ORDER BY ordem
     `).bind(bolao.id).all(),
   ]);
 

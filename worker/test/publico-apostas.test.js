@@ -98,6 +98,36 @@ describe('GET /api/public/boloes/:codigo — apostas registradas', () => {
     expect(corpo.estrategia.comprovante_numero).toBe('LEGADO-1');
   });
 
+  // Toda aplicação de conjunto vira aposta, inclusive sem comprovante. A página
+  // pública existe para MOSTRAR a prova: aposta sem nenhum dos três campos não
+  // tem o que exibir e fica de fora da listagem — senão o visitante vê um item
+  // em branco sob "Apostas registradas".
+  it('aposta sem nenhum comprovante fica fora da listagem pública', async () => {
+    const bolaoId = await criarBolao({ loteria: 'quina' });
+    await env.DB.prepare(`UPDATE boloes SET codigo=? WHERE id=?`).bind('QN-88880015', bolaoId).run();
+    await inserirAposta(bolaoId, { ordem: 1, numero: '111' });
+    await inserirAposta(bolaoId, { ordem: 2 });
+    await inserirAposta(bolaoId, { ordem: 3, data: '2026-12-14' });
+
+    const { apostas } = await (await detailPublico(env, 'QN-88880015')).json();
+    expect(apostas).toEqual([
+      { comprovante_numero: '111', comprovante_data: null, comprovante_horario: null },
+      { comprovante_numero: null, comprovante_data: '2026-12-14', comprovante_horario: null },
+    ]);
+  });
+
+  // Só apostas sem prova: a página não pode mostrar o cabeçalho "Apostas
+  // registradas" com nada embaixo, nem esconder o comprovante legado.
+  it('bolão só com apostas sem comprovante não devolve aposta alguma', async () => {
+    const bolaoId = await criarBolao({ loteria: 'quina' });
+    await env.DB.prepare(`UPDATE boloes SET codigo=? WHERE id=?`).bind('QN-88880016', bolaoId).run();
+    await inserirAposta(bolaoId, { ordem: 1 });
+    await inserirAposta(bolaoId, { ordem: 2 });
+
+    const { apostas } = await (await detailPublico(env, 'QN-88880016')).json();
+    expect(apostas).toEqual([]);
+  });
+
   it('a aposta não carrega id nem nome do conjunto', async () => {
     const bolaoId = await criarBolao({ loteria: 'quina' });
     // criarBolao nao tem parametro `codigo`: a coluna e preenchida por UPDATE,

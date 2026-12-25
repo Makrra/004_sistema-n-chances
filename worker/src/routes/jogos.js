@@ -237,14 +237,24 @@ export async function aplicarConjuntos(env, request, bolaoId) {
     `).bind(newId(), bolaoId, i + 1, JSON.stringify(dezenas), agora)),
   ];
 
-  // As apostas registradas do bolão: uma por conjunto aplicado que tenha
-  // comprovante. Entram no MESMO batch dos jogos — a consistência entre
-  // "estes jogos" e "estes comprovantes" é o que dá sentido à prova pública.
-  // Conjunto sem nenhum dos três campos não vira aposta: não há o que provar.
-  // `ordem` conta as apostas gravadas, não a posição do conjunto na lista.
+  // As apostas registradas do bolão: UMA POR CONJUNTO APLICADO, mesmo sem
+  // nenhum dos três campos de comprovante. Entram no MESMO batch dos jogos — a
+  // consistência entre "estes jogos" e "estes comprovantes" é o que dá sentido
+  // à prova pública.
+  //
+  // A aposta sem comprovante é gravada de propósito: a tela do admin restaura a
+  // lista de conjuntos aplicados a partir destas linhas (pelo `conjunto_id`).
+  // Quando o conjunto sem comprovante não virava aposta, ele sumia da lista e
+  // os jogos dele eram apagados em silêncio na aplicação seguinte — por
+  // exemplo ao corrigir só o comprovante de outro conjunto.
+  //
+  // O preço: existem apostas sem nada a exibir. Quem filtra é a página pública
+  // (ver `detailPublico`), que mostra comprovante e não aposta.
+  //
+  // `ordem` é a posição do conjunto na lista escolhida — toda aplicação vira
+  // aposta, então a numeração não tem mais como ficar com buraco.
   const apostas = comprovantes
-    .map((comprovante, i) => ({ conjuntoId: ids[i], ...comprovante }))
-    .filter(a => a.comprovanteNumero || a.comprovanteData || a.comprovanteHorario);
+    .map((comprovante, i) => ({ conjuntoId: ids[i], ...comprovante }));
   statements.push(env.DB.prepare(`DELETE FROM bolao_apostas WHERE bolao_id=?`).bind(bolaoId));
   apostas.forEach((a, i) => {
     statements.push(env.DB.prepare(`

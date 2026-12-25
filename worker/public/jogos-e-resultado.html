@@ -311,8 +311,13 @@ function linhaAposta(a) {
 // do Worker.
 function blocoComprovantes(apostas, estrategia) {
   const estilo = 'font-size:.72rem;color:var(--muted);margin-top:10px;padding-top:10px;border-top:1px solid var(--border)';
-  if (apostas && apostas.length) {
-    const linhas = apostas.map(a => `<div style="margin-top:4px">${linhaAposta(a)}</div>`).join('');
+  // Segunda camada: a rota já não devolve aposta sem nenhum dos três campos
+  // (todo conjunto aplicado vira aposta, inclusive sem comprovante). Se uma
+  // passar, ela não vira linha em branco nem cabeçalho de prova vazio.
+  const comProva = (apostas || []).filter(a =>
+    a && (a.comprovante_numero || a.comprovante_data || a.comprovante_horario));
+  if (comProva.length) {
+    const linhas = comProva.map(a => `<div style="margin-top:4px">${linhaAposta(a)}</div>`).join('');
     return `<div style="${estilo}"><div style="font-weight:700">Apostas registradas</div>${linhas}</div>`;
   }
   if (!estrategia) return '';

@@ -276,7 +276,7 @@ describe('POST /api/boloes/:id/jogos/conjuntos', () => {
     return results;
   }
 
-  it('grava uma aposta por conjunto que tem comprovante, na ordem escolhida', async () => {
+  it('grava uma aposta por conjunto aplicado, na ordem escolhida', async () => {
     const bolaoId = await criarBolao({ loteria: 'quina' });
     const semNada = await criarConjunto({ nome: 'A', jogos: [A] });
     const primeiro = await criarConjunto({ nome: 'B', jogos: [B] });
@@ -289,13 +289,14 @@ describe('POST /api/boloes/:id/jogos/conjuntos', () => {
     ] }), bolaoId);
     expect(res.status).toBe(200);
 
-    // ordem 1 e 2: o conjunto sem comprovante, mesmo sendo o primeiro da
-    // lista, não deixa buraco na numeração.
+    // `ordem` é a posição na lista escolhida: o conjunto sem comprovante é o
+    // primeiro e ocupa a ordem 1.
     expect(await apostasDoBolao(bolaoId)).toMatchObject([
-      { ordem: 1, conjunto_id: segundo, comprovante_numero: '222', comprovante_data: '2026-12-21', comprovante_horario: '10:05' },
-      { ordem: 2, conjunto_id: primeiro, comprovante_numero: '111', comprovante_data: '2026-12-20', comprovante_horario: '19:30' },
+      { ordem: 1, conjunto_id: semNada, comprovante_numero: null, comprovante_data: null, comprovante_horario: null },
+      { ordem: 2, conjunto_id: segundo, comprovante_numero: '222', comprovante_data: '2026-12-21', comprovante_horario: '10:05' },
+      { ordem: 3, conjunto_id: primeiro, comprovante_numero: '111', comprovante_data: '2026-12-20', comprovante_horario: '19:30' },
     ]);
-    expect(await apostasDoBolao(bolaoId)).toHaveLength(2);
+    expect(await apostasDoBolao(bolaoId)).toHaveLength(3);
   });
 
   it('reaplicar substitui as apostas, não acumula', async () => {
@@ -333,19 +334,6 @@ describe('POST /api/boloes/:id/jogos/conjuntos', () => {
     ]);
   });
 
-  it('não grava aposta com comprovante feito só de espaços', async () => {
-    const bolaoId = await criarBolao({ loteria: 'quina' });
-    const p = await criarConjunto({ nome: 'P', jogos: [A] });
-
-    const res = await aplicarConjuntos(env, req({ conjuntos: [
-      { id: p, comprovante_numero: '   ', comprovante_data: '  ', comprovante_horario: ' ' },
-    ] }), bolaoId);
-
-    expect(res.status).toBe(200);
-    expect(await apostasDoBolao(bolaoId)).toHaveLength(0);
-    expect(await jogosDoBolao(bolaoId)).toEqual([A]);
-  });
-
   it.each([
     ['comprovante_data', '20/12/2026'],
     ['comprovante_horario', '19h30'],
@@ -373,27 +361,85 @@ describe('POST /api/boloes/:id/jogos/conjuntos', () => {
     expect(await apostasDoBolao(bolaoId)).toEqual(antes);
   });
 
-  it('aplicar só conjunto sem comprovante apaga as apostas antigas', async () => {
+  it('aplicar só conjunto sem comprovante substitui as apostas antigas por uma sem prova', async () => {
     const bolaoId = await bolaoComDuasApostas();
     const id = await criarConjunto({ nome: 'Sem', jogos: [C] });
 
     await aplicarConjuntos(env, req({ conjuntos: semComprovante(id) }), bolaoId);
 
-    expect(await apostasDoBolao(bolaoId)).toHaveLength(0);
+    expect(await apostasDoBolao(bolaoId)).toMatchObject([
+      { ordem: 1, conjunto_id: id, comprovante_numero: null, comprovante_data: null, comprovante_horario: null },
+    ]);
     expect(await jogosDoBolao(bolaoId)).toEqual([C]);
   });
 
-  it('conjunto sem comprovante nenhum não gera aposta', async () => {
-    const comProva = await criarBolao({ loteria: 'quina' });
-    const semProva = await criarBolao({ loteria: 'quina' });
+  // --- Todo conjunto aplicado vira aposta (decisão de produto) ---
+  // Antes, conjunto sem nenhum dos três campos não virava linha em
+  // bolao_apostas. Como a tela restaura a lista de conjuntos aplicados pelas
+  // apostas, ele sumia da lista e os jogos dele eram apagados em silêncio na
+  // aplicação seguinte.
+
+  it('conjunto sem comprovante nenhum também vira aposta', async () => {
+    const bolaoId = await criarBolao({ loteria: 'quina' });
+    const comProva = await criarConjunto({ nome: 'ComProva', jogos: [A] });
+    const semProva = await criarConjunto({ nome: 'SemProva', jogos: [B] });
+
+    await aplicarConjuntos(env, req({ conjuntos: [
+      { id: comProva, comprovante_numero: '111' },
+      { id: semProva },
+    ] }), bolaoId);
+
+    // `ordem` passa a ser a posição do conjunto na lista escolhida: toda
+    // aplicação vira aposta, então não há mais buraco possível.
+    expect(await apostasDoBolao(bolaoId)).toMatchObject([
+      { ordem: 1, conjunto_id: comProva, comprovante_numero: '111' },
+      { ordem: 2, conjunto_id: semProva, comprovante_numero: null, comprovante_data: null, comprovante_horario: null },
+    ]);
+  });
+
+  it('corrigir o comprovante de um conjunto não apaga os jogos do conjunto sem comprovante', async () => {
+    const bolaoId = await criarBolao({ loteria: 'quina' });
+    const comProva = await criarConjunto({ nome: 'ComProva', jogos: [A, B] });
+    const semProva = await criarConjunto({ nome: 'SemProva', jogos: [C] });
+    await aplicarConjuntos(env, req({ conjuntos: [
+      { id: comProva, comprovante_numero: '111' },
+      { id: semProva },
+    ] }), bolaoId);
+    expect(await jogosDoBolao(bolaoId)).toEqual([A, B, C]);
+
+    // Exatamente o que a tela faz ao reabrir o bolão: remonta a lista de
+    // conjuntos aplicados a partir das apostas gravadas (ver
+    // `conjuntosAplicadosDoBolao` em public/index.html) e reenvia, agora só com
+    // o número do comprovante corrigido.
+    const restaurados = (await apostasDoBolao(bolaoId))
+      .filter(a => a.conjunto_id)
+      .map(a => ({
+        id: a.conjunto_id,
+        comprovante_numero: a.comprovante_numero || '',
+        comprovante_data: a.comprovante_data || '',
+        comprovante_horario: a.comprovante_horario || '',
+      }));
+    restaurados[0].comprovante_numero = '999';
+    await aplicarConjuntos(env, req({ conjuntos: restaurados }), bolaoId);
+
+    expect(await jogosDoBolao(bolaoId)).toEqual([A, B, C]);
+    expect(await apostasDoBolao(bolaoId)).toMatchObject([
+      { ordem: 1, conjunto_id: comProva, comprovante_numero: '999' },
+      { ordem: 2, conjunto_id: semProva, comprovante_numero: null },
+    ]);
+  });
+
+  it('comprovante feito só de espaços vira aposta sem nenhum campo', async () => {
+    const bolaoId = await criarBolao({ loteria: 'quina' });
     const p = await criarConjunto({ nome: 'P', jogos: [A] });
 
-    await aplicarConjuntos(env, req({ conjuntos: [{ id: p, comprovante_numero: '111' }] }), comProva);
-    await aplicarConjuntos(env, req({ conjuntos: semComprovante(p) }), semProva);
+    await aplicarConjuntos(env, req({ conjuntos: [
+      { id: p, comprovante_numero: '   ', comprovante_data: '  ', comprovante_horario: ' ' },
+    ] }), bolaoId);
 
-    expect(await apostasDoBolao(comProva)).toHaveLength(1);
-    expect(await apostasDoBolao(semProva)).toHaveLength(0);
-    expect(await jogosDoBolao(semProva)).toEqual([A]);
+    expect(await apostasDoBolao(bolaoId)).toMatchObject([
+      { ordem: 1, conjunto_id: p, comprovante_numero: null, comprovante_data: null, comprovante_horario: null },
+    ]);
   });
 
   async function bolaoComDuasApostas() {

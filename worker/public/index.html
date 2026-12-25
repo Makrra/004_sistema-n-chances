@@ -1663,18 +1663,28 @@ async function abrirJogos(bolaoId) {
   await prepararSeletorConjuntos('jg', aplicados);
 }
 
+// As apostas que a página pública realmente mostra. Todo conjunto aplicado vira
+// uma linha em `bolao_apostas`, inclusive sem comprovante nenhum — essa linha
+// serve para restaurar a lista de conjuntos aplicados nesta tela, e não aparece
+// para o público. Contar apostas cruas faria o aviso prometer comprovantes que
+// o visitante não vê.
+function apostasComProva(apostas) {
+  return (apostas || []).filter(a =>
+    a.comprovante_numero || a.comprovante_data || a.comprovante_horario);
+}
+
 // Reconstrói a lista de conjuntos aplicados a partir das apostas gravadas, para
 // que reabrir o bolão mostre os comprovantes prontos para corrigir.
 //
-// `POST /boloes/:id/jogos/conjuntos` grava UMA aposta por conjunto aplicado que
-// tenha comprovante, na ordem da lista, com o `conjunto_id` de origem. Então um
-// item por aposta devolve exatamente a lista aplicada — sem agrupar apostas de
-// mesmo `conjunto_id`, porque o mesmo conjunto pode ter sido aplicado duas vezes
-// (duas apostas das mesmas dezenas) e cada uma tem o seu comprovante.
+// `POST /boloes/:id/jogos/conjuntos` grava UMA aposta por conjunto aplicado,
+// com ou sem comprovante, na ordem da lista, com o `conjunto_id` de origem.
+// Então um item por aposta devolve exatamente a lista aplicada — sem agrupar
+// apostas de mesmo `conjunto_id`, porque o mesmo conjunto pode ter sido
+// aplicado duas vezes (duas apostas das mesmas dezenas) e cada uma tem o seu
+// comprovante. Conjunto sem comprovante volta aqui também, de propósito: sem
+// isso ele sumia da lista e os jogos dele eram apagados na aplicação seguinte.
 //
-// Duas lacunas conhecidas, ambas por não existir o que ler:
-//  - conjunto aplicado SEM nenhum dos três campos não vira aposta, então não
-//    aparece aqui (o organizador precisa adicioná-lo de novo para reaplicar);
+// Uma lacuna conhecida, por não existir o que ler:
 //  - aposta com `conjunto_id` nulo é de jogos manuais ou de bolão antigo: fica
 //    de fora da lista e NÃO é transformada em conjunto. Ela segue intacta até
 //    que o organizador aplique conjuntos de propósito — que é o que o aviso de
@@ -1752,10 +1762,10 @@ async function salvarJogos() {
   if (!lidos) return;
   const bolao = jgBolao;
 
-  const comprovantes = bolao.apostas.length || (bolao.comprovanteLegado ? 1 : 0);
+  const comprovantes = apostasComProva(bolao.apostas).length || (bolao.comprovanteLegado ? 1 : 0);
   const aviso = comprovantes
     ? `Este bolão tem ${comprovantes} comprovante(s) de aposta` +
-      (bolao.apostas.length ? ', vindos dos conjuntos aplicados' : '') + '. ' +
+      (apostasComProva(bolao.apostas).length ? ', vindos dos conjuntos aplicados' : '') + '. ' +
       'Salvar os jogos digitados remove esses comprovantes da página pública. Continuar?'
     : bolao.comprovanteIncerto
       ? 'Não foi possível verificar se este bolão tem comprovante de aposta. ' +
@@ -3388,14 +3398,14 @@ function avisoAplicarConjuntos(escolhidos, bolaoAberto = true) {
   const textarea = document.getElementById('jg-jogos-textarea');
   const jaTemJogos = !!alvo && !!textarea && textarea.value
     .split('\n').some(linha => linha.trim() !== '');
-  const atuais = alvo ? (alvo.apostas.length || (alvo.comprovanteLegado ? 1 : 0)) : 0;
+  const atuais = alvo ? (apostasComProva(alvo.apostas).length || (alvo.comprovanteLegado ? 1 : 0)) : 0;
   const incerto = !!alvo && !atuais && alvo.comprovanteIncerto;
   // Apostas sem conjunto de origem NÃO aparecem no seletor (não há o que
   // restaurar), então o organizador pode nem saber que existem — e some junto.
-  const semConjunto = alvo ? alvo.apostas.filter(a => !a.conjunto_id).length : 0;
+  const semConjunto = alvo ? apostasComProva(alvo.apostas).filter(a => !a.conjunto_id).length : 0;
 
-  // Mesma regra do servidor: cada conjunto escolhido com algum dos três campos
-  // vira um comprovante.
+  // No servidor, TODO conjunto escolhido vira aposta; o que se conta aqui é
+  // quantas delas terão comprovante, porque a página pública só mostra essas.
   const novos = escolhidos.filter(c =>
     c.comprovante_numero || c.comprovante_data || c.comprovante_horario).length;
   const semProva = escolhidos.length - novos;
