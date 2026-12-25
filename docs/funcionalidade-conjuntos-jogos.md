@@ -41,10 +41,31 @@ some** da tela e nada é gravado nele.
 ### 3.1 Pela tela Conjuntos
 
 Na tela de Bolões, toque em **🎲 Conjuntos** (no topo) e depois em
-**+ Novo conjunto**. Informe nome, loteria e estratégia e cole os jogos, um por
+**+ Novo conjunto**. Escolha a loteria e a estratégia e cole os jogos, um por
 linha. O sistema avisa linha por linha se algum jogo não respeita
 as regras da loteria, e aponta as linhas repetidas. Na mesma tela você pode
 editar, duplicar e arquivar conjuntos.
+
+**Nome automático.** Em conjunto novo a caixa *Nome automático* já vem marcada:
+o nome se monta sozinho a partir da loteria, da estratégia e — em
+desdobramento — dos números digitados (`MS-DESD-22-6-101-4em5`). Basta digitar
+no campo Nome para assumi-lo: a caixa desmarca sozinha e a tela para de
+sobrescrever, mostrando abaixo qual seria o automático. Ao **editar** um
+conjunto que já existe, o nome dele é preservado e a caixa começa desmarcada.
+O nome que vale é o que o servidor devolve: com nome automático é ele quem
+gera, e acrescenta `-2`, `-3` se já houver um conjunto com esse nome nessa
+loteria — por isso o aviso depois de salvar mostra o nome gravado. Com nome
+digitado à mão, um nome repetido continua voltando `409`.
+
+**Campos de desdobramento.** Ao escolher a estratégia **Desdobramento**, a
+*Descrição da estratégia* some e entram cinco campos só de número, todos
+opcionais: **Universo de números**, **Dezenas por jogo**, **Jogos totais** e a
+**Promessa** em dois (*garante quantos acertos* / *acertando quantos números*).
+A tela monta a frase do que entendeu — "Faz uma quadra acertando 5 números do
+universo de 22, em 101 jogos." — usando o nome do prêmio quando a loteria tem
+um, e "N acertos" quando não tem. A frase é só informativa, não é enviada, e
+reaparece no card do conjunto. Em qualquer outro tipo acontece o contrário: os
+cinco campos somem, a descrição volta, e nada de desdobramento é enviado.
 
 ### 3.2 A partir de um bolão
 
@@ -89,7 +110,9 @@ de conjuntos dela:
 1. Use a busca para achar o conjunto pelo nome.
 2. Toque em **Adicionar** (um conjunto por vez).
 3. Cada conjunto adicionado vira um item numerado, com três campos próprios:
-   **número do comprovante**, **data** (`AAAA-MM-DD`) e **horário** (`HH:MM`).
+   **número do comprovante**, **data** (seletor de calendário, dia/mês/ano) e
+   **horário** (`HH:MM`). O campo de data é `type="date"`: o que é exibido
+   segue o idioma do aparelho, mas o valor enviado continua sendo `AAAA-MM-DD`.
 4. **Remover** tira o item da lista.
 
 Regras:
@@ -286,6 +309,7 @@ de cometer nesta funcionalidade, e ele não quebra nenhum teste:
 | `src/lib/loterias.js` → `LOTERIAS` (nome, `dezenasMin/Max`, `faixaMin/Max`, `cor`, `corTexto`) | `public/index.html` → `LOTERIAS_CORES`, lido por `regraLoteriaAdmin()` | A tela aceita ou recusa jogos por uma regra diferente da do servidor: o organizador cola, a tela diz "válido", e o `POST` volta 400 |
 | `src/lib/estrategias.js` → `TIPOS_ESTRATEGIA` (e `TIPO_SEM_DEZENAS_BASE`) e o `CHECK` das colunas `conjuntos_jogos.estrategia_tipo` e `bolao_estrategias.tipo` | `public/index.html` → `ESTRATEGIA_LABEL` (monta o `<select>` `cj-estrategia-tipo`) e `public/jogos-e-resultado.html` → `TIPO_ESTRATEGIA_LABEL` | Um tipo novo não aparece no formulário ou sai cru na página pública, ou um tipo removido vira erro 400 ao gravar |
 | `src/lib/negocio.js` → `SIGLA_LOTERIA` | `public/index.html` → `LOTERIA_LABEL` | Nomes de loteria diferentes entre a tela e os textos gerados |
+| `src/lib/estrategias.js` → `nomeAutomaticoConjunto` (e `SIGLA_LOTERIA`, `TIPO_ABREVIADO`) | `public/index.html` → `nomeAutomaticoConjuntoAdmin` (e `SIGLA_LOTERIA_ADMIN`, `TIPO_ABREVIADO_ADMIN`), usado só na pré-visualização | A tela mostra um nome e o servidor grava outro. Não quebra nada (o nome gravado é sempre o do servidor, reexibido depois de salvar), mas confunde o organizador |
 | `src/routes/jogos.js` → `MAX_CONJUNTOS_POR_APLICACAO` (20) | `public/index.html` → constante de mesmo nome | A tela barra antes do limite real, ou deixa passar e o `POST` volta 400, na criação já com o bolão criado |
 | `src/routes/conjuntos.js` → `lerComprovante` (formatos `AAAA-MM-DD` e `HH:MM`) | `public/index.html` → as mesmas expressões em `erroComprovantesConjuntos` | A tela recusa um comprovante que o servidor aceitaria, ou deixa passar e o `POST` volta 400 sem dizer qual conjunto |
 

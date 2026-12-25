@@ -1477,6 +1477,7 @@ async function abrirBolao(id) {
       <button class="btn btn-primary btn-sm" onclick="abrirAddPart('${b.id}')">+ Participante</button>
       <button class="btn btn-sm" style="background:var(--green);color:#fff" onclick="abrirJogos('${b.id}')">🎱 Jogos</button>
       ${b.status === 'ABERTO' ? `<button class="btn btn-sm" style="background:#25D366;color:#fff" onclick="abrirOfertas('${b.id}')">📣 Oferecer</button>` : ''}
+      ${b.codigo ? `<button class="btn btn-sm" style="background:#25D366;color:#063" onclick="compartilharLinkWhatsApp()">Link</button>` : ''}
       ${b.status === 'ABERTO' ? `<button class="btn btn-sm" style="background:var(--yellow);color:#000" onclick="confirmarFecharBolao('${b.id}')">Fechar Bolão</button>` : ''}
       ${b.status === 'FECHADO' ? `<button class="btn btn-sm" style="background:var(--green);color:#fff" onclick="marcarSorteado('${b.id}')">Marcar Sorteado</button>` : ''}
       <button class="btn btn-sm" style="background:var(--accent2);color:var(--info)" onclick="abrirEditarBolao('${b.id}')">Editar</button>
@@ -1496,6 +1497,20 @@ async function abrirBolao(id) {
     <div id="bolao-parts-list"></div>
   `;
   renderParticipantesLista('todos');
+}
+
+// Botão "Link" do card do bolão. Estava no modal 🎱 Jogos como "📲 Compartilhar
+// link no WhatsApp"; o dono do produto pediu que vivesse na tela do bolão, que
+// é de onde ele divulga. Lá ficaram o campo com o link e o "Copiar mensagem
+// para o grupo". Sem código não há página pública, então o botão nem aparece —
+// mesma condição do bloco de origem. O texto vai por encodeURIComponent, como
+// antes, e por isso o título do bolão não precisa de escape à parte.
+function compartilharLinkWhatsApp() {
+  const b = currentBolaoData;
+  if (!b || !b.codigo) return;
+  const linkPublico = `${location.origin}/jogos_e_resultado/${b.codigo}`;
+  const texto = `Confira os jogos do bolão ${tituloBolao(b)} (${b.codigo}): ${linkPublico}`;
+  window.open(`https://wa.me/?text=${encodeURIComponent(texto)}`, '_blank', 'noopener');
 }
 
 // ============================================================
@@ -1649,10 +1664,7 @@ async function abrirJogos(bolaoId) {
       <label class="form-label">Link público</label>
       <input class="form-control" readonly value="${linkPublico}" onclick="this.select()">
     </div>
-    <button class="btn btn-sm btn-block" style="background:var(--accent2);color:var(--info);margin-bottom:10px" onclick="copiarTextoCompartilhamento()">📋 Copiar mensagem para o grupo</button>
-    <a href="https://wa.me/?text=${encodeURIComponent('Confira os jogos do bolão ' + tituloBolao(b) + ' (' + b.codigo + '): ' + linkPublico)}" target="_blank" rel="noopener">
-      <button class="btn btn-sm btn-block" style="background:#25D366;color:#063;margin-bottom:10px">📲 Compartilhar link no WhatsApp</button>
-    </a>` : `<div style="font-size:.75rem;color:var(--muted);margin-bottom:10px">Este bolão ainda não tem código — link público fica disponível após ter um.</div>`}
+    <button class="btn btn-sm btn-block" style="background:var(--accent2);color:var(--info);margin-bottom:10px" onclick="copiarTextoCompartilhamento()">📋 Copiar mensagem para o grupo</button>` : `<div style="font-size:.75rem;color:var(--muted);margin-bottom:10px">Este bolão ainda não tem código — link público fica disponível após ter um.</div>`}
 
     <button class="btn btn-block" style="background:var(--border);color:var(--muted)" onclick="closeModal('modal-jogos')">Fechar</button>
   `;
@@ -3167,6 +3179,12 @@ function desenharConjuntos() {
             <div class="card-title">${escapeHtmlAdmin(c.nome)}</div>
             <div class="card-sub">${c.total_jogos} jogo(s) · ${escapeHtmlAdmin(ESTRATEGIA_LABEL[tipo] || tipo || '')}</div>
             ${c.estrategia?.descricao ? `<div class="card-sub">${escapeHtmlAdmin(c.estrategia.descricao)}</div>` : ''}
+            ${(() => {
+              // Desdobramento não tem descrição livre: a frase da promessa é o
+              // que diz ao organizador o que este conjunto faz.
+              const frase = tipo === 'DESDOBRAMENTO' ? fraseDesdobramentoConjunto(loteria, c.estrategia) : '';
+              return frase ? `<div class="card-sub">${escapeHtmlAdmin(frase)}</div>` : '';
+            })()}
             <div style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap">
               <button class="btn btn-sm" style="background:var(--border);color:var(--text)" onclick="abrirFormConjunto('${idAttr}')">✏️ Editar</button>
               <button class="btn btn-sm" style="background:var(--border);color:var(--text)" onclick="duplicarConjunto('${idAttr}')">📋 Duplicar</button>
@@ -3201,11 +3219,17 @@ async function abrirFormConjunto(id = null, duplicar = false) {
     <input type="hidden" id="cj-id" value="${escapeHtmlAdmin(editando ? conjunto.id : '')}">
     <div class="form-group">
       <label class="form-label">Nome</label>
-      <input class="form-control" id="cj-nome" placeholder="Ex: Fechamento 20 em 6" value="${escapeHtmlAdmin(nome)}">
+      <label style="display:flex;gap:6px;align-items:center;font-size:.72rem;color:var(--muted);margin-bottom:6px">
+        <input type="checkbox" id="cj-nome-auto" ${conjunto ? '' : 'checked'} onchange="atualizarNomeAutomaticoConjunto()">
+        Nome automático (loteria + estratégia)
+      </label>
+      <input class="form-control" id="cj-nome" placeholder="Ex: Fechamento 20 em 6" value="${escapeHtmlAdmin(nome)}"
+             oninput="desligarNomeAutomaticoConjunto()">
+      <div class="card-sub" id="cj-nome-previa"></div>
     </div>
     <div class="form-group">
       <label class="form-label">Loteria</label>
-      <select class="form-control" id="cj-loteria" onchange="revalidarJogosConjunto()">
+      <select class="form-control" id="cj-loteria" onchange="revalidarJogosConjunto();atualizarNomeAutomaticoConjunto()">
         ${Object.keys(LOTERIA_LABEL).map(k => `
           <option value="${k}" ${conjunto?.loteria === k ? 'selected' : ''}>${LOTERIA_LABEL[k]}</option>
         `).join('')}
@@ -3213,7 +3237,7 @@ async function abrirFormConjunto(id = null, duplicar = false) {
     </div>
     <div class="form-group">
       <label class="form-label">Estratégia</label>
-      <select class="form-control" id="cj-estrategia-tipo" onchange="alternarDezenasBaseConjunto()">
+      <select class="form-control" id="cj-estrategia-tipo" onchange="alternarCamposEstrategiaConjunto()">
         ${Object.entries(ESTRATEGIA_LABEL).map(([k, label]) => `
           <option value="${k}" ${(conjunto?.estrategia?.tipo || 'SIMPLES') === k ? 'selected' : ''}>${label}</option>
         `).join('')}
@@ -3223,9 +3247,22 @@ async function abrirFormConjunto(id = null, duplicar = false) {
       <label class="form-label">Dezenas-base (opcional)</label>
       <input class="form-control" id="cj-dezenas-base" placeholder="Ex: 1 4 7 12 15 20" value="${escapeHtmlAdmin((conjunto?.estrategia?.dezenas_base || []).join(' '))}">
     </div>
-    <div class="form-group">
+    <div class="form-group" id="cj-estrategia-desc-grupo">
       <label class="form-label">Descrição da estratégia (opcional)</label>
       <input class="form-control" id="cj-estrategia-desc" placeholder="Ex: Fechamento 20 dezenas em 6" value="${conjunto?.estrategia?.descricao ? escapeHtmlAdmin(conjunto.estrategia.descricao) : ''}">
+    </div>
+    <div id="cj-desdobramento-grupo">
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px">
+        ${campoNumeroConjunto('cj-universo', 'Universo de números', conjunto?.estrategia?.universo, 'Ex: 22')}
+        ${campoNumeroConjunto('cj-dezenas-por-jogo', 'Dezenas por jogo', conjunto?.estrategia?.dezenas_por_jogo, 'Ex: 6')}
+        ${campoNumeroConjunto('cj-jogos-totais', 'Jogos totais', conjunto?.estrategia?.jogos_totais, 'Ex: 101')}
+      </div>
+      <div class="form-label" style="margin:6px 0">Promessa (opcional)</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
+        ${campoNumeroConjunto('cj-garante-acertos', 'Garante quantos acertos', conjunto?.estrategia?.garante_acertos, 'Ex: 4')}
+        ${campoNumeroConjunto('cj-acertos-necessarios', 'Acertando quantos números', conjunto?.estrategia?.acertos_necessarios, 'Ex: 5')}
+      </div>
+      <div class="card-sub" id="cj-promessa-frase" style="margin-bottom:10px"></div>
     </div>
     <div class="form-group">
       <label class="form-label">Observação (opcional)</label>
@@ -3242,14 +3279,142 @@ async function abrirFormConjunto(id = null, duplicar = false) {
     <button class="btn btn-block" style="background:var(--border);color:var(--muted)" onclick="closeModal('modal-conjunto')">Cancelar</button>
   `;
   openModal('modal-conjunto');
-  alternarDezenasBaseConjunto();
+  alternarCamposEstrategiaConjunto();
   revalidarJogosConjunto();
 }
 
-// Bolão de terceiros não tem dezenas-base a informar (o servidor as descarta).
-function alternarDezenasBaseConjunto() {
-  const terceiros = document.getElementById('cj-estrategia-tipo').value === 'TERCEIROS';
-  document.getElementById('cj-dezenas-base-grupo').style.display = terceiros ? 'none' : '';
+// Campo de desdobramento: só número, e opcional. `inputmode` faz o teclado do
+// celular abrir numérico; `type=number` já recusa letra.
+function campoNumeroConjunto(id, rotulo, valor, placeholder) {
+  return `
+    <div>
+      <label class="form-label" style="font-size:.7rem">${rotulo}</label>
+      <input class="form-control" type="number" min="1" step="1" inputmode="numeric"
+             id="${id}" placeholder="${placeholder}" value="${valor != null ? valor : ''}"
+             oninput="atualizarNomeAutomaticoConjunto()">
+    </div>`;
+}
+
+// Dois tipos trocam os campos do formulário:
+// - TERCEIROS não tem dezenas-base a informar (o servidor as descarta);
+// - DESDOBRAMENTO não se descreve por texto livre, e sim pelos cinco números
+//   (universo, dezenas por jogo, jogos totais e a promessa) — então a
+//   "Descrição da estratégia" sai e eles entram. Em qualquer outro tipo é o
+//   contrário, e o que foi digitado aqui nem é enviado (ver salvarConjunto).
+function alternarCamposEstrategiaConjunto() {
+  const tipo = document.getElementById('cj-estrategia-tipo').value;
+  document.getElementById('cj-dezenas-base-grupo').style.display = tipo === 'TERCEIROS' ? 'none' : '';
+  const desdobramento = tipo === 'DESDOBRAMENTO';
+  document.getElementById('cj-estrategia-desc-grupo').style.display = desdobramento ? 'none' : '';
+  document.getElementById('cj-desdobramento-grupo').style.display = desdobramento ? '' : 'none';
+  atualizarNomeAutomaticoConjunto();
+}
+
+// Os cinco números do desdobramento, já como inteiros (campo vazio → null).
+function lerDesdobramentoConjunto() {
+  const num = id => {
+    const v = (document.getElementById(id)?.value || '').trim();
+    if (!v) return null;
+    const n = parseInt(v, 10);
+    return Number.isNaN(n) ? null : n;
+  };
+  return {
+    universo: num('cj-universo'),
+    dezenas_por_jogo: num('cj-dezenas-por-jogo'),
+    jogos_totais: num('cj-jogos-totais'),
+    garante_acertos: num('cj-garante-acertos'),
+    acertos_necessarios: num('cj-acertos-necessarios'),
+  };
+}
+
+// Nome do prêmio por quantidade de acertos, só onde a loteria realmente usa um
+// (Lotofácil, Lotomania e Timemania premiam por faixa, sem nome próprio).
+// Serve apenas à frase informativa da promessa.
+const NOME_PREMIO_ACERTOS = {
+  'mega-sena':  { 4: 'quadra', 5: 'quina', 6: 'sena' },
+  'quina':      { 3: 'terno', 4: 'quadra', 5: 'quina' },
+  'dupla-sena': { 3: 'terno', 4: 'quadra', 5: 'quina', 6: 'sena' },
+};
+
+// "Faz uma quadra acertando 5 números do universo de 22, em 101 jogos."
+// É só para o organizador conferir o que a tela entendeu; nada disso é
+// enviado ao servidor. Sem os DOIS números da promessa não há frase.
+function fraseDesdobramentoConjunto(loteria, d) {
+  if (d.garante_acertos == null || d.acertos_necessarios == null) return '';
+  const premio = (NOME_PREMIO_ACERTOS[loteria] || {})[d.garante_acertos];
+  const alvo = premio
+    ? `${premio === 'terno' ? 'um' : 'uma'} ${premio}`
+    : `${d.garante_acertos} acertos`;
+  let frase = `Faz ${alvo} acertando ${d.acertos_necessarios} números`;
+  if (d.universo != null) frase += ` do universo de ${d.universo}`;
+  if (d.jogos_totais != null) frase += `, em ${d.jogos_totais} jogos`;
+  return frase + '.';
+}
+
+// Nome automático do conjunto: ESPELHO de
+// worker/src/lib/estrategias.js:nomeAutomaticoConjunto (a regra canônica mora
+// lá; aqui é só pré-visualização). Duplicado porque este HTML é um bundle
+// estático sem import compartilhado com o Worker — mesmo padrão de duplicação
+// pequena e intencional já usado em LOTERIA_LABEL/SIGLA_LOTERIA e em
+// LOTERIAS_CORES. O nome que vale é o que o servidor devolve: ele resolve
+// colisão com sufixo (-2, -3), e salvarConjunto reexibe `conjunto.nome`.
+const SIGLA_LOTERIA_ADMIN = {
+  'mega-sena': 'MS', 'lotofacil': 'LF', 'quina': 'QN', 'lotomania': 'LM',
+  'dupla-sena': 'DS', 'timemania': 'TM', 'outro': 'OT',
+};
+const TIPO_ABREVIADO_ADMIN = { DESDOBRAMENTO: 'DESD', SURPRESINHA: 'SURP', FECHAMENTO: 'FECH' };
+
+function nomeAutomaticoConjuntoAdmin(loteria, tipo, d = {}) {
+  const partes = [SIGLA_LOTERIA_ADMIN[loteria] || 'OT', TIPO_ABREVIADO_ADMIN[tipo] || tipo];
+  if (tipo === 'DESDOBRAMENTO') {
+    if (d.universo != null) partes.push(String(d.universo));
+    if (d.dezenas_por_jogo != null) partes.push(String(d.dezenas_por_jogo));
+    if (d.jogos_totais != null) partes.push(String(d.jogos_totais));
+    if (d.garante_acertos != null && d.acertos_necessarios != null) {
+      partes.push(`${d.garante_acertos}em${d.acertos_necessarios}`);
+    }
+  }
+  return partes.join('-');
+}
+
+// Enquanto a caixa "Nome automático" estiver marcada, o campo Nome segue
+// loteria/tipo/números. Um nome que não se pode corrigir seria uma armadilha,
+// então digitar no campo desmarca a caixa e a tela para de sobrescrever.
+function atualizarNomeAutomaticoConjunto() {
+  const auto = document.getElementById('cj-nome-auto');
+  if (!auto) return;
+  const loteria = document.getElementById('cj-loteria').value;
+  const tipo = document.getElementById('cj-estrategia-tipo').value;
+  const d = lerDesdobramentoConjunto();
+  document.getElementById('cj-promessa-frase').textContent =
+    tipo === 'DESDOBRAMENTO' ? fraseDesdobramentoConjunto(loteria, d) : '';
+
+  const nomeAuto = nomeAutomaticoConjuntoAdmin(loteria, tipo, d);
+  const previa = document.getElementById('cj-nome-previa');
+  if (auto.checked) {
+    document.getElementById('cj-nome').value = nomeAuto;
+    previa.textContent = 'O servidor acrescenta -2, -3 se já houver um conjunto com este nome nesta loteria.';
+  } else {
+    previa.textContent = `Automático seria: ${nomeAuto}`;
+  }
+}
+
+function desligarNomeAutomaticoConjunto() {
+  const auto = document.getElementById('cj-nome-auto');
+  if (auto && auto.checked) {
+    auto.checked = false;
+    // Não chama atualizarNomeAutomaticoConjunto aqui: ela reescreveria a prévia
+    // no meio da digitação, mas sobretudo não pode tocar no campo. Só a prévia:
+    atualizarPreviaNomeConjunto();
+  }
+}
+
+function atualizarPreviaNomeConjunto() {
+  const nomeAuto = nomeAutomaticoConjuntoAdmin(
+    document.getElementById('cj-loteria').value,
+    document.getElementById('cj-estrategia-tipo').value,
+    lerDesdobramentoConjunto());
+  document.getElementById('cj-nome-previa').textContent = `Automático seria: ${nomeAuto}`;
 }
 
 // Parseia o textarea e valida contra a loteria escolhida, reaproveitando
@@ -3340,13 +3505,23 @@ async function salvarConjunto() {
     .split(/[\s,;]+/).filter(Boolean).map(p => parseInt(p, 10)).filter(n => !Number.isNaN(n));
 
   const tipo = document.getElementById('cj-estrategia-tipo').value;
+  const desdobramento = tipo === 'DESDOBRAMENTO';
+  // Trocar de DESDOBRAMENTO para outro tipo (ou o contrário) não manda lixo: o
+  // servidor descartaria, mas a tela não depende disso.
+  const d = desdobramento ? lerDesdobramentoConjunto() : {};
   const corpo = {
     nome: document.getElementById('cj-nome').value.trim(),
+    nome_automatico: document.getElementById('cj-nome-auto').checked,
     loteria: document.getElementById('cj-loteria').value,
     estrategia: {
       tipo,
       dezenas_base: tipo !== 'TERCEIROS' && dezenasBase.length ? dezenasBase : null,
-      descricao: document.getElementById('cj-estrategia-desc').value.trim() || null,
+      descricao: desdobramento ? null : (document.getElementById('cj-estrategia-desc').value.trim() || null),
+      universo: d.universo ?? null,
+      dezenas_por_jogo: d.dezenas_por_jogo ?? null,
+      jogos_totais: d.jogos_totais ?? null,
+      garante_acertos: d.garante_acertos ?? null,
+      acertos_necessarios: d.acertos_necessarios ?? null,
     },
     observacao: document.getElementById('cj-observacao').value.trim() || null,
     jogos,
@@ -3357,7 +3532,10 @@ async function salvarConjunto() {
   if (!res) return;
   if (res.error) { toast('Erro ao salvar: ' + res.error.message, true); return; }
   closeModal('modal-conjunto');
-  toast(id ? 'Conjunto atualizado.' : 'Conjunto criado.');
+  // O nome que vale é o do servidor: com nome_automatico ele é quem gera, e
+  // resolve colisão com sufixo (-2, -3). Mostrar o nome digitado aqui mentiria.
+  const nomeSalvo = res.data?.conjunto?.nome;
+  toast((id ? 'Conjunto atualizado' : 'Conjunto criado') + (nomeSalvo ? `: ${nomeSalvo}` : '') + '.');
   await carregarConjuntos();
 }
 
@@ -3612,8 +3790,12 @@ function renderConjuntosAdicionados(prefixo = 'nb') {
     alvo.innerHTML = '<div class="card-sub">Nenhum conjunto adicionado.</div>';
     return;
   }
-  const campo = (posicao, nome, valor, placeholder) =>
-    `<input class="form-control" style="font-size:.75rem;padding:4px 6px" placeholder="${placeholder}"
+  // `tipo` existe só por causa da data: ela é `type="date"`, que no pt-BR abre
+  // calendário e mostra dia/mês/ano, mas cujo `value` continua sendo AAAA-MM-DD
+  // — exatamente o formato que a API exige, então nada é convertido na ida nem
+  // na volta. Número e horário seguem texto, como antes.
+  const campo = (posicao, nome, valor, placeholder, tipo = 'text') =>
+    `<input class="form-control" style="font-size:.75rem;padding:4px 6px" type="${tipo}" placeholder="${placeholder}"
             value="${escapeHtmlAdmin(valor || '')}"
             oninput="editarComprovanteConjunto('${prefixo}', ${posicao}, '${nome}', this.value)">`;
   // O nome vem do banco: escapar sempre.
@@ -3641,7 +3823,7 @@ function renderConjuntosAdicionados(prefixo = 'nb') {
           : 'Ainda não aplicado: os campos abaixo só são gravados por "Aplicar conjuntos".'}</div>
         <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-top:6px">
           ${campo(i, 'comprovante_numero', item.comprovante_numero, 'Nº do comprovante')}
-          ${campo(i, 'comprovante_data', item.comprovante_data, 'AAAA-MM-DD')}
+          ${campo(i, 'comprovante_data', item.comprovante_data, 'Data do comprovante', 'date')}
           ${campo(i, 'comprovante_horario', item.comprovante_horario, 'HH:MM')}
         </div>
       </div>

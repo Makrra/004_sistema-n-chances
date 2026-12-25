@@ -153,6 +153,12 @@ toggle de rascunho/publicado em v1 (ver riscos, seção 10).
 Botão que monta uma mensagem pronta (nome do bolão, prêmio estimado, link) e abre
 `wa.me/?text=...`, no mesmo padrão já usado para o comprovante individual.
 
+Desde dez/2026 esse botão chama-se **Link** e mora na tela do bolão, entre
+"+ Participante", "🎱 Jogos" e "📣 Oferecer" (`compartilharLinkWhatsApp()` no
+admin) — é de lá que o organizador divulga. Ele só aparece quando o bolão tem
+código, porque sem código não existe página pública. No modal 🎱 Jogos ficaram
+o campo com o **Link público** e o "📋 Copiar mensagem para o grupo".
+
 **UC07 — Registrar resultado do sorteio**
 Fluxo principal: organizador informa as dezenas sorteadas e, opcionalmente, a
 premiação por faixa (nome da faixa, acertos necessários, nº de ganhadores nacional,
