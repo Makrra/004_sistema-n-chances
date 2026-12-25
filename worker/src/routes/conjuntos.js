@@ -39,6 +39,33 @@ export function lerComprovante(body) {
 // qualquer tipo que não seja DESDOBRAMENTO os valores são DESCARTADOS em
 // silêncio e nem chegam a ser validados, mesma política com que TERCEIROS já
 // descarta dezenas_base (ver estrategias.js).
+// Como cada campo se chama na tela. Quem lê o erro é o organizador do bolão,
+// que nunca viu o nome da coluna — a mensagem fala o rótulo, não o campo.
+const ROTULOS_DESDOBRAMENTO = {
+  universo: 'universo de números',
+  dezenas_por_jogo: 'dezenas por jogo',
+  jogos_totais: 'jogos totais',
+  garante_acertos: 'acertos garantidos',
+  acertos_necessarios: 'números acertados',
+};
+
+// Número ou texto numérico, nada mais: `Number(true)` é 1 e `Number([22])` é
+// 22, e nenhum dos dois é o que o organizador digitou num campo numérico.
+function lerInteiroPositivo(bruto, rotulo) {
+  const erro = new ApiError(400, `Informe um número inteiro maior que zero em "${rotulo}".`);
+  let n;
+  if (typeof bruto === 'number') {
+    n = bruto;
+  } else if (typeof bruto === 'string') {
+    if (bruto.trim() === '') return null;           // vazio é ausência, não erro
+    n = Number(bruto);
+  } else {
+    throw erro;
+  }
+  if (!Number.isInteger(n) || n <= 0) throw erro;
+  return n;
+}
+
 function lerDesdobramento(estrategia, tipo, loteria) {
   const vazio = {
     universo: null, dezenasPorJogo: null, jogosTotais: null,
@@ -49,12 +76,8 @@ function lerDesdobramento(estrategia, tipo, loteria) {
   const lido = {};
   for (const campo of Object.keys(CAMPOS_DESDOBRAMENTO)) {
     const bruto = estrategia[campo];
-    if (bruto == null || bruto === '') { lido[campo] = null; continue; }
-    const n = Number(bruto);
-    if (!Number.isInteger(n) || n <= 0) {
-      throw new ApiError(400, `${campo} deve ser um número inteiro maior que zero.`);
-    }
-    lido[campo] = n;
+    if (bruto == null) { lido[campo] = null; continue; }
+    lido[campo] = lerInteiroPositivo(bruto, ROTULOS_DESDOBRAMENTO[campo]);
   }
 
   const regra = regrasLoteria(loteria);
@@ -69,6 +92,10 @@ function lerDesdobramento(estrategia, tipo, loteria) {
   }
   if (dezenasPorJogo != null && regra.dezenasMax != null && dezenasPorJogo > regra.dezenasMax) {
     throw new ApiError(400, `Máximo de ${regra.dezenasMax} dezenas por jogo para ${regra.nome}.`);
+  }
+  // Não se monta um jogo de 15 dezenas escolhendo entre 10 números.
+  if (universo != null && dezenasPorJogo != null && dezenasPorJogo > universo) {
+    throw new ApiError(400, `Não dá para montar jogos de ${dezenasPorJogo} dezenas num universo de ${universo} números.`);
   }
   if (universo != null && acertosNecessarios != null && acertosNecessarios > universo) {
     throw new ApiError(400, `Não dá para acertar ${acertosNecessarios} números num universo de ${universo}.`);

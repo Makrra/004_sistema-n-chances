@@ -276,3 +276,88 @@ describe('nome automático e unicidade', () => {
     expect(det.conjunto.nome).toBe('MS-DESD-22-6-101-4em5');
   });
 });
+
+describe('as dezenas por jogo têm de caber no universo', () => {
+  it('recusa jogos com mais dezenas do que o universo tem números', async () => {
+    // Universo de 10 números não monta jogo de 15 dezenas.
+    const corpo = {
+      ...CORPO,
+      estrategia: {
+        ...DESDOBRAMENTO,
+        universo: 10, dezenas_por_jogo: 15, garante_acertos: 4, acertos_necessarios: 5,
+      },
+    };
+    await expect(conjuntos.criar(env, req(corpo)))
+      .rejects.toThrow(/Não dá para montar jogos de 15 dezenas num universo de 10 números\./);
+  });
+
+  it('aceita jogos com exatamente o tamanho do universo', async () => {
+    const criado = await criar({
+      estrategia: {
+        ...DESDOBRAMENTO,
+        universo: 6, dezenas_por_jogo: 6, garante_acertos: 4, acertos_necessarios: 5,
+      },
+    });
+    expect(criado.estrategia.dezenas_por_jogo).toBe(6);
+  });
+});
+
+describe('as mensagens falam a língua do organizador', () => {
+  const ROTULOS = {
+    universo: 'universo de números',
+    dezenas_por_jogo: 'dezenas por jogo',
+    jogos_totais: 'jogos totais',
+    garante_acertos: 'acertos garantidos',
+    acertos_necessarios: 'números acertados',
+  };
+
+  for (const [campo, rotulo] of Object.entries(ROTULOS)) {
+    it(`chama ${campo} de "${rotulo}" na mensagem`, async () => {
+      const corpo = { ...CORPO, estrategia: { ...DESDOBRAMENTO, [campo]: 'xis' } };
+      await expect(conjuntos.criar(env, req(corpo)))
+        .rejects.toThrow(`Informe um número inteiro maior que zero em "${rotulo}".`);
+    });
+  }
+
+  it('nenhuma mensagem mostra o nome da coluna', async () => {
+    for (const campo of Object.keys(ROTULOS)) {
+      const corpo = { ...CORPO, estrategia: { ...DESDOBRAMENTO, [campo]: -1 } };
+      await expect(conjuntos.criar(env, req(corpo))).rejects.toThrow(
+        expect.objectContaining({ message: expect.not.stringContaining('_') }),
+      );
+    }
+  });
+});
+
+describe('só número ou texto numérico', () => {
+  it('recusa booleano em vez de virar 1', async () => {
+    const corpo = { ...CORPO, estrategia: { ...DESDOBRAMENTO, universo: true } };
+    await expect(conjuntos.criar(env, req(corpo))).rejects.toThrow(ApiError);
+  });
+
+  it('recusa lista em vez de ler o único item', async () => {
+    const corpo = { ...CORPO, estrategia: { ...DESDOBRAMENTO, universo: [22] } };
+    await expect(conjuntos.criar(env, req(corpo))).rejects.toThrow(ApiError);
+  });
+
+  it('recusa objeto', async () => {
+    const corpo = { ...CORPO, estrategia: { ...DESDOBRAMENTO, jogos_totais: { n: 101 } } };
+    await expect(conjuntos.criar(env, req(corpo))).rejects.toThrow(ApiError);
+  });
+
+  it('continua aceitando texto numérico e espaço em branco como ausência', async () => {
+    const criado = await criar({
+      estrategia: { ...DESDOBRAMENTO, universo: '22', jogos_totais: '   ' },
+    });
+    expect(criado.estrategia.universo).toBe(22);
+    expect(criado.estrategia.jogos_totais).toBeNull();
+  });
+
+  it('continua tratando null e ausência como não informado', async () => {
+    const criado = await criar({
+      estrategia: { tipo: 'DESDOBRAMENTO', universo: null, dezenas_por_jogo: 6 },
+    });
+    expect(criado.estrategia.universo).toBeNull();
+    expect(criado.estrategia.dezenas_por_jogo).toBe(6);
+  });
+});

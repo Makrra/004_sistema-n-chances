@@ -602,3 +602,15 @@ deixar de ter um único bloco `<script>`**.
   (`copiarJogosEstrategia`), que copia tipo, dezenas-base e descrição, sem
   comprovante. A rota ainda aceita gravar o comprovante legado (com a mesma
   validação de formato da aplicação de conjuntos).
+- **O universo do desdobramento é comparado com a maior dezena da loteria, não
+  com a quantidade de dezenas.** A validação em `lerDesdobramento`
+  (`worker/src/routes/conjuntos.js`) usa `regra.faixaMax`, que é o maior número
+  que pode ser sorteado. Na Lotomania as dezenas vão de 00 a 99, então
+  `faixaMax` é 99 e um universo de 100 números — que é o volante inteiro, caso
+  legítimo — seria recusado. As duas grandezas se confundem porque nas demais
+  loterias a faixa começa em 1 e os dois números coincidem. Não foi corrigido
+  agora porque não há efeito prático: nenhum conjunto de Lotomania com
+  desdobramento existe, e o conserto certo é a loteria publicar quantas dezenas
+  tem (algo como `regra.totalDezenas`), o que mexe em `lib/loterias.js` e em
+  quem mais lê `faixaMax`. Fica como dívida consciente: ao surgir o primeiro
+  desdobramento de Lotomania, trocar a comparação pela quantidade de dezenas.
