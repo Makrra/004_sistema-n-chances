@@ -45,8 +45,8 @@ const ROTULOS_DESDOBRAMENTO = {
   universo: 'universo de números',
   dezenas_por_jogo: 'dezenas por jogo',
   jogos_totais: 'jogos totais',
-  garante_acertos: 'acertos garantidos',
-  acertos_necessarios: 'números acertados',
+  garante_acertos: 'garante quantos acertos',
+  acertos_necessarios: 'acertando quantos números',
 };
 
 // Número ou texto numérico, nada mais: `Number(true)` é 1 e `Number([22])` é
@@ -299,7 +299,16 @@ export async function atualizar(env, request, id) {
     throw classificado;
   }
 
-  return json({ ok: true, total: plano.jogos.length });
+  // Devolve o conjunto salvo, como o POST: com nome automático quem decide o
+  // nome é esta rota (e ela resolve colisão com sufixo -2, -3), então a tela só
+  // consegue reexibir o nome que valeu se ele vier aqui. `ok` e `total` ficam
+  // onde estavam — quem já lia o total continua lendo.
+  const row = await getConjuntoOrThrow(env, id);
+  return json({
+    ok: true,
+    total: plano.jogos.length,
+    conjunto: serializeConjunto(row, await itensDe(env, id)),
+  });
 }
 
 // Arquivar, não apagar: o conjunto sai do seletor e das listas, e nada é

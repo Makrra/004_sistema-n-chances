@@ -275,6 +275,33 @@ describe('nome automático e unicidade', () => {
     const det = await (await conjuntos.detalhe(env, conjunto.id)).json();
     expect(det.conjunto.nome).toBe('MS-DESD-22-6-101-4em5');
   });
+
+  // A tela precisa reexibir o nome que FOI gravado (o automático pode ter
+  // ganho sufixo), e para isso o PUT tem de devolver o conjunto, como o POST.
+  it('a atualização devolve o conjunto salvo, com o nome que valeu', async () => {
+    const { conjunto } = await (await conjuntos.criar(env, req(AUTO))).json();
+    const corpoNovo = {
+      ...AUTO,
+      estrategia: { ...AUTO.estrategia, jogos_totais: 77 },
+    };
+    const put = await conjuntos.atualizar(env, req(corpoNovo, { method: 'PUT' }), conjunto.id);
+    const corpoResposta = await put.json();
+    expect(corpoResposta.conjunto.id).toBe(conjunto.id);
+    expect(corpoResposta.conjunto.nome).toBe('MS-DESD-22-6-77-4em5');
+    expect(corpoResposta.conjunto.jogos).toHaveLength(AUTO.jogos.length);
+    // O corpo antigo continua inteiro: nada que já lia `total` quebra.
+    expect(corpoResposta.ok).toBe(true);
+    expect(corpoResposta.total).toBe(AUTO.jogos.length);
+  });
+
+  it('a atualização devolve o nome com sufixo quando o automático colide', async () => {
+    await conjuntos.criar(env, req({ ...AUTO, nome_automatico: false, nome: 'MS-DESD-22-6-101-4em5' }));
+    const { conjunto } = await (await conjuntos.criar(env, req({
+      ...AUTO, nome_automatico: false, nome: 'Outro qualquer',
+    }))).json();
+    const put = await conjuntos.atualizar(env, req(AUTO, { method: 'PUT' }), conjunto.id);
+    expect((await put.json()).conjunto.nome).toBe('MS-DESD-22-6-101-4em5-2');
+  });
 });
 
 describe('as dezenas por jogo têm de caber no universo', () => {
@@ -307,8 +334,8 @@ describe('as mensagens falam a língua do organizador', () => {
     universo: 'universo de números',
     dezenas_por_jogo: 'dezenas por jogo',
     jogos_totais: 'jogos totais',
-    garante_acertos: 'acertos garantidos',
-    acertos_necessarios: 'números acertados',
+    garante_acertos: 'garante quantos acertos',
+    acertos_necessarios: 'acertando quantos números',
   };
 
   for (const [campo, rotulo] of Object.entries(ROTULOS)) {
