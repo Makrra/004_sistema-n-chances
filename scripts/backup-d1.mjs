@@ -15,7 +15,7 @@
 // .gitignore — este repositório é público. Nunca commite o dump.
 
 import { spawnSync } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, statSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -70,5 +70,23 @@ if (r.status !== 0) {
   process.exit(r.status ?? 1);
 }
 
-console.log(`\nBackup pronto: ${destino}`);
+// Exit code 0 não é prova de backup. O caso do comentário lá em cima (wrangler
+// devolvendo o help em vez de erro) saía com 0 e sem gerar arquivo nenhum, e o
+// script dizia "Backup pronto". O --env fechou aquela causa; esta conferência
+// fecha a classe: só há backup se existe arquivo com conteúdo.
+let tamanho = -1;
+try {
+  tamanho = statSync(destino).size;
+} catch {
+  console.error(`\nFalhou: o wrangler terminou sem erro, mas o arquivo ${destino} não existe.`);
+  console.error('O backup NÃO foi criado — não siga com a migração.');
+  process.exit(1);
+}
+if (tamanho === 0) {
+  console.error(`\nFalhou: o arquivo ${destino} foi criado vazio (0 byte).`);
+  console.error('O backup NÃO vale como backup — não siga com a migração.');
+  process.exit(1);
+}
+
+console.log(`\nBackup pronto: ${destino} (${tamanho} bytes)`);
 console.log('Lembrete: o arquivo tem dados reais de clientes. Não versione nem compartilhe.');

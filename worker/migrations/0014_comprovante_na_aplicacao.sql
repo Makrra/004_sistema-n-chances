@@ -19,4 +19,9 @@ ALTER TABLE conjuntos_jogos DROP COLUMN comprovante_horario;
 -- ausencia da coluna.
 ALTER TABLE bolao_apostas ADD COLUMN conjunto_id TEXT REFERENCES conjuntos_jogos(id) ON DELETE SET NULL;
 
+-- Este indice nao serve a nenhuma consulta do Worker: nao ha WHERE conjunto_id
+-- em worker/src. Ele existe pelo ON DELETE SET NULL acima: ao apagar um
+-- conjunto, o SQLite precisa achar as linhas filhas de bolao_apostas para
+-- zerar, e sem indice isso e varredura da tabela inteira. Nao remova por
+-- parecer indice morto.
 CREATE INDEX idx_bolao_apostas_conjunto ON bolao_apostas(conjunto_id);

@@ -98,9 +98,29 @@ npx wrangler d1 execute n-chances-db-staging --remote --env staging --command "S
       conjunto do tipo Bolão de terceiros; criar um bolão aplicando dois
       conjuntos, um com comprovante e outro sem (conferir o aviso); conferir o
       comprovante em `/jogos_e_resultado/{codigo}` numa aba anônima, sem nome
-      nem id de conjunto; reabrir **🎱 Jogos**, corrigir o comprovante e aplicar;
-      salvar jogos digitados e conferir o aviso (cancelar não grava nada); abrir
-      um bolão antigo com comprovante e ver que ele continua aparecendo.
+      nem id de conjunto; salvar jogos digitados e conferir o aviso (cancelar não
+      grava nada); abrir um bolão antigo com comprovante e ver que ele continua
+      aparecendo.
+- [ ] **Ensaiar a rota nova** (`PATCH /boloes/:id/apostas/:ordem/comprovante`,
+      a única rota de escrita nova deste branch). Ela corrige **só** os três
+      campos `comprovante_*` da aposta daquela `ordem`; não encosta nos jogos,
+      nas outras apostas nem no conjunto de origem. **Não** use "🎲 Aplicar
+      conjuntos" para isso: aplicar reescreve todos os jogos e todos os
+      comprovantes do bolão.
+  - [ ] Anotar quantos jogos o bolão tem (a lista do modal **🎱 Jogos**, ou
+        `SELECT COUNT(*) FROM jogos WHERE bolao_id='...'`).
+  - [ ] Em **🎱 Jogos** → "🎲 CONJUNTOS APLICADOS E COMPROVANTES", editar o
+        número do comprovante de uma aposta já gravada e clicar em
+        **Salvar comprovante** (o botão só aparece em aposta que já existe no
+        banco). Conferir o toast "Comprovante da aposta N salvo!".
+  - [ ] Conferir que a **contagem de jogos do bolão NÃO mudou** e que o número
+        novo aparece em `/jogos_e_resultado/{codigo}`.
+  - [ ] Apagar o comprovante de uma aposta: limpar os três campos (número, data
+        e horário) e clicar em **Salvar comprovante**; confirmar o aviso. A
+        aposta tem de **sumir** das "Apostas registradas" de
+        `/jogos_e_resultado/{codigo}` (a consulta pública filtra por
+        `comprovante_numero IS NOT NULL`), e a contagem de jogos do bolão, de
+        novo, **não pode mudar**.
 
 ### Produção
 

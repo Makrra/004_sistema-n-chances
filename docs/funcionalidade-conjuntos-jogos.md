@@ -481,8 +481,9 @@ tudo, ou não entra nada.
 | `worker/test/conjuntos.test.js` | As funções puras |
 | `worker/test/conjuntos-rotas.test.js` | CRUD contra D1 real |
 | `worker/test/conjuntos-schema.test.js` | Índices, `CHECK` e `ON DELETE CASCADE` |
-| `worker/test/conjuntos-aposta-schema.test.js` | Migrações 0011 a 0013, inclusive que a recriação não perde jogos |
+| `worker/test/conjuntos-aposta-schema.test.js` | Migrações 0011 a 0014, inclusive que a recriação não perde jogos e que os três `comprovante_*` saíram de `conjuntos_jogos` |
 | `worker/test/migracoes.test.js` | Migração 0014 |
+| `worker/test/comprovante-aposta.test.js` | `PATCH /boloes/:id/apostas/:ordem/comprovante` — corrige só o comprovante |
 | `worker/test/conjuntos-aplicar.test.js` | Aplicação, comprovantes e fronteira de privacidade |
 | `worker/test/jogos-repetidos.test.js` | O `409` de jogos repetidos no cadastro |
 | `worker/test/publico-apostas.test.js` | `apostas` na resposta pública e as colunas que a consulta pública busca |

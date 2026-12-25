@@ -2,7 +2,7 @@ import { applyD1Migrations, env, reset } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import { criarBolao, newId, nowIso } from './fixtures.js';
 
-describe('migrações 0011-0013 — conjunto como aposta', () => {
+describe('migrações 0011-0014 — conjunto como aposta', () => {
   it('aceita TERCEIROS nas duas tabelas', async () => {
     const id = newId();
     await env.DB.prepare(`
