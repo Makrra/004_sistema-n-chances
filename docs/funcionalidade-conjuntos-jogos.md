@@ -48,13 +48,17 @@ editar, duplicar e arquivar conjuntos.
 
 **Nome automático.** Em conjunto novo a caixa *Nome automático* já vem marcada:
 o nome se monta sozinho a partir da loteria, da estratégia e — em
-desdobramento — dos números digitados (`MS-DESD-22-6-101-4em5`). Basta digitar
-no campo Nome para assumi-lo: a caixa desmarca sozinha e a tela para de
-sobrescrever, mostrando abaixo qual seria o automático. Ao **editar** um
-conjunto que já existe, o nome dele é preservado e a caixa começa desmarcada.
-O nome que vale é o que o servidor devolve: com nome automático é ele quem
-gera, e acrescenta `-2`, `-3` se já houver um conjunto com esse nome nessa
-loteria — por isso o aviso depois de salvar mostra o nome gravado. Com nome
+desdobramento — dos números digitados, terminando sempre no número da versão
+(`MS-DES_22x6x101_4em5_v1`). Basta digitar no campo Nome para assumi-lo: a caixa
+desmarca sozinha e a tela para de sobrescrever, mostrando abaixo qual seria o
+automático. Ao **editar** um conjunto que já existe, o nome dele é preservado e
+a caixa começa desmarcada.
+
+A prévia mostra o nome **com o `_v{n}` que será gravado**, calculado dos
+conjuntos que a tela já carregou — inclusive os arquivados, que o servidor
+também conta. Quando a tela ainda não carregou conjunto nenhum, ela não promete
+número: mostra o nome sem o `_v` e avisa que ele sai ao salvar. Depois de
+salvar, o aviso traz o nome que o servidor gravou, que é o que vale. Com nome
 digitado à mão, um nome repetido continua voltando `409`.
 
 **Campos de desdobramento.** Ao escolher a estratégia **Desdobramento**, a
@@ -444,28 +448,70 @@ outros tipos. Regras, em `lerDesdobramento` (`src/routes/conjuntos.js`):
   (admin). Nada disso entra em `/api/public/*`; os testes-sentinela de
   `test/publico-apostas.test.js` seguem valendo.
 
-**Nome automático do conjunto** (`nomeAutomaticoConjunto(loteria, tipo, desdobramento)`
-em `src/lib/estrategias.js`). Formato compacto: sigla da loteria (reusa
-`SIGLA_LOTERIA` de `negocio.js`) + tipo abreviado (`DESDOBRAMENTO`→`DESD`,
-`SURPRESINHA`→`SURP`, `FECHAMENTO`→`FECH`; `SIMPLES` e `TERCEIROS` inteiros).
+**Nome automático do conjunto**
+(`nomeAutomaticoConjunto(loteria, tipo, desdobramento = {}, versao = 1)` em
+`src/lib/estrategias.js`). É `{SIGLA}-{TIPO3}`, depois blocos opcionais
+separados por `_`, e sempre o `_v{n}` no fim. A sigla reusa `SIGLA_LOTERIA` de
+`negocio.js`; o tipo entra em **três letras**: `SIMPLES`→`SIM`,
+`DESDOBRAMENTO`→`DES`, `FECHAMENTO`→`FEC`, `SURPRESINHA`→`SUR`,
+`TERCEIROS`→`TER`.
 
-- `MS-SIMPLES`, `QN-TERCEIROS`, `LF-FECH`.
-- `MS-DESD-22-6-101-4em5`: universo, dezenas por jogo, jogos totais e a promessa
-  `{garante}em{acertos}`.
-- **Campos ausentes somem do nome** e os outros não mudam de lugar: só universo e
-  jogos totais → `MS-DESD-22-101`; nenhum → `MS-DESD`. A promessa é um segmento
-  só e exige os dois números.
-- `4em5` em vez de uma inicial porque "quadra" e "quina" começam com a mesma
-  letra: na Mega-Sena e na Quina o nome seria ambíguo.
+| Situação | Nome |
+| --- | --- |
+| Desdobramento completo | `MS-DES_22x6x101_4em5_v1` |
+| Desdobramento sem a promessa | `MS-DES_22x6x101_v2` |
+| Desdobramento só com universo e jogos totais | `MS-DES_22x101_v3` |
+| Desdobramento sem número nenhum | `MS-DES_v4` |
+| Simples | `MS-SIM_v5` |
+| Fechamento · Surpresinha · Terceiros | `LF-FEC_v1` · `DS-SUR_v1` · `QN-TER_v1` |
+
+- O bloco dos números só existe em desdobramento: universo, dezenas por jogo e
+  jogos totais, nessa ordem, unidos por `x`.
+- **Campo ausente some** e os outros não mudam de lugar: faltar o do meio dá
+  `22x101`, igual ao que daria universo 22 com 101 dezenas por jogo. A
+  ambiguidade é **de propósito** — o nome é curto para o organizador ler, e quem
+  garante a unicidade é o `_v{n}`.
+- A promessa é um bloco só e exige os **dois** números: `4em5`. `4em5` em vez de
+  uma inicial porque "quadra" e "quina" começam com a mesma letra: na Mega-Sena
+  e na Quina o nome seria ambíguo.
+- A `versao` vem de fora (rota ou tela) porque depende dos conjuntos que já
+  existem na loteria; a função é pura.
+
+**O `_v{n}`.** Sequencial **por loteria**, na ordem de criação, presente
+inclusive no primeiro conjunto da loteria:
+
+- a próxima versão é o **maior `v` já usado naquela loteria + 1**
+  (`proximaVersaoConjunto`), **nunca** a quantidade de conjuntos: contando
+  conjuntos, arquivar ou apagar um faria o número voltar atrás e colidir com um
+  nome que ainda existe. A conta inclui os **arquivados**;
+- conta **todos** os conjuntos da loteria, não só os da mesma estratégia;
+- **editar não renumera**: o `v` do próprio conjunto é preservado e só o resto
+  do nome acompanha os números novos (`versaoDoNome` lê o `_v{n}` do nome
+  gravado). Sem versão a preservar — nome do formato antigo, ou troca de loteria
+  na edição — vale a próxima versão da loteria;
+- nome sem `_v` não entra na conta: `MS-DESD-22-6-101-4em5` e `Meu conjunto`
+  não consomem versão.
+
+**Conjuntos do formato antigo não são renomeados.** `MS-DESD-22-6-101-4em5` e
+`MS-SIMPLES` são dados em uso: renomear mudaria o nome que o organizador já
+conhece. O formato novo vale para os próximos. Um conjunto antigo editado com o
+nome automático **desligado** continua com o nome intacto; editado com ele
+**ligado**, ganha o formato novo e a próxima versão da loteria (não havia `v` a
+preservar).
 
 **Unicidade com nome automático.** O índice `(loteria, nome)` é único, e dois
-desdobramentos com os mesmos números geram o mesmo nome. Por isso o corpo aceita
-`nome_automatico: true`, que diz que o nome foi gerado, não digitado:
+desdobramentos com os mesmos números geram o mesmo bloco de números. Por isso o
+corpo aceita `nome_automatico: true`, que diz que o nome foi gerado, não
+digitado:
 
 - com `nome_automatico: true` o servidor **monta** o nome (o campo `nome` do
-  corpo é dispensável e ignorado) e, se já existir, acrescenta o menor sufixo
-  livre: `-2`, `-3`, ... O sufixo é por loteria. Na edição, o conjunto não
-  colide consigo mesmo;
+  corpo é dispensável e ignorado), com a versão calculada como acima. Na edição,
+  o conjunto não colide consigo mesmo;
+- o `_v{n}` já garante a unicidade no caminho normal, mas não manda em nome
+  digitado à mão nem em dado importado: se mesmo assim o nome final já existir,
+  vale o menor sufixo livre (`-2`, `-3`, ...) em vez de recusar — o índice único
+  não aceitaria a duplicata. `versaoDoNome` entende esse sufixo (`_v3-2` é a
+  versão 3), para que ele não faça o contador parar;
 - sem o sinalizador, nada muda: nome repetido continua dando
   `409 Já existe um conjunto chamado "X" nessa loteria.` — o organizador
   escolheu o nome, só ele pode trocá-lo.
@@ -568,7 +614,7 @@ tudo, ou não entra nada.
 | `worker/test/comprovante-aposta.test.js` | `PATCH /boloes/:id/apostas/:ordem/comprovante` — corrige só o comprovante |
 | `worker/test/conjuntos-aplicar.test.js` | Aplicação, comprovantes e fronteira de privacidade |
 | `worker/test/jogos-repetidos.test.js` | O `409` de jogos repetidos no cadastro |
-| `worker/test/conjuntos-desdobramento.test.js` | Migração 0015, validação dos cinco campos, nome automático e sufixo de unicidade |
+| `worker/test/conjuntos-desdobramento.test.js` | Migração 0015, validação dos cinco campos, nome automático, o `_v{n}` (por loteria, sem voltar atrás ao arquivar, preservado na edição) e o 409 do nome digitado |
 | `worker/test/publico-apostas.test.js` | `apostas` na resposta pública e as colunas que a consulta pública busca |
 | `worker/test/publico-formatacao.test.js` | Formatação da data e da linha de aposta |
 

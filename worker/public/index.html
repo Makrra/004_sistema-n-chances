@@ -3148,10 +3148,17 @@ async function resolverConjuntosFaltantes(itens) {
   conjuntosArquivadosCache = (res.data?.conjuntos || []).filter(c => c.arquivado_em);
 }
 
+// Pede a lista COM os arquivados e separa: `conjuntosCache` segue só com os
+// ativos (é ele que a tela 🎲 Conjuntos desenha inteiro), e os arquivados vão
+// para `conjuntosArquivadosCache`. Eles entram aqui porque a prévia do nome
+// automático precisa do maior `_v{n}` da loteria, e o servidor conta os
+// arquivados: sem isso a tela prometeria um número menor do que o gravado.
 async function carregarConjuntos() {
-  const res = await api.get('/conjuntos');
+  const res = await api.get('/conjuntos?incluir_arquivados=1');
   if (res.error) { toast('Erro ao carregar conjuntos: ' + res.error.message, true); return; }
-  conjuntosCache = res.data?.conjuntos || [];
+  const todos = res.data?.conjuntos || [];
+  conjuntosCache = todos.filter(c => !c.arquivado_em);
+  conjuntosArquivadosCache = todos.filter(c => c.arquivado_em);
   desenharConjuntos();
 }
 
@@ -3363,25 +3370,74 @@ function fraseDesdobramentoConjunto(loteria, d) {
 // lá; aqui é só pré-visualização). Duplicado porque este HTML é um bundle
 // estático sem import compartilhado com o Worker — mesmo padrão de duplicação
 // pequena e intencional já usado em LOTERIA_LABEL/SIGLA_LOTERIA e em
-// LOTERIAS_CORES. O nome que vale é o que o servidor devolve: ele resolve
-// colisão com sufixo (-2, -3), e salvarConjunto reexibe `conjunto.nome`.
+// LOTERIAS_CORES. O nome que vale continua sendo o que o servidor devolve, e
+// salvarConjunto reexibe `conjunto.nome`.
+//
+// Formato: MS-DES_22x6x101_4em5_v1 — sigla, tipo em três letras, blocos
+// opcionais separados por `_` e sempre o `_v{n}` no fim. Dentro do bloco dos
+// números um campo ausente some sem deslocar os outros (faltar o do meio dá
+// `22x101`): ambiguidade de propósito, resolvida pelo `_v{n}`.
+// O teste worker/test/nome-automatico-espelho.test.js extrai estes trechos do
+// HTML e compara com a função canônica — renomear algo aqui derruba o teste.
 const SIGLA_LOTERIA_ADMIN = {
   'mega-sena': 'MS', 'lotofacil': 'LF', 'quina': 'QN', 'lotomania': 'LM',
   'dupla-sena': 'DS', 'timemania': 'TM', 'outro': 'OT',
 };
-const TIPO_ABREVIADO_ADMIN = { DESDOBRAMENTO: 'DESD', SURPRESINHA: 'SURP', FECHAMENTO: 'FECH' };
+const TIPO_ABREVIADO_ADMIN = {
+  SIMPLES: 'SIM', DESDOBRAMENTO: 'DES', FECHAMENTO: 'FEC', SURPRESINHA: 'SUR', TERCEIROS: 'TER',
+};
 
-function nomeAutomaticoConjuntoAdmin(loteria, tipo, d = {}) {
-  const partes = [SIGLA_LOTERIA_ADMIN[loteria] || 'OT', TIPO_ABREVIADO_ADMIN[tipo] || tipo];
+// Espelho de versaoDoNome/proximaVersaoConjunto: a próxima versão é o MAIOR `v`
+// já usado na loteria + 1 (nunca a quantidade de conjuntos, senão arquivar um
+// faria o número voltar atrás). Nome sem `_v` — formato antigo ou digitado à
+// mão — não entra na conta.
+const RE_VERSAO_NOME_ADMIN = /_v(\d+)(?:-\d+)?$/;
+
+function versaoDoNomeAdmin(nome) {
+  const achado = RE_VERSAO_NOME_ADMIN.exec(String(nome == null ? '' : nome));
+  return achado ? Number(achado[1]) : null;
+}
+
+function proximaVersaoConjuntoAdmin(nomes) {
+  let maior = 0;
+  for (const nome of nomes) {
+    const v = versaoDoNomeAdmin(nome);
+    if (v != null && v > maior) maior = v;
+  }
+  return maior + 1;
+}
+
+function nomeAutomaticoConjuntoAdmin(loteria, tipo, d = {}, versao = 1) {
+  const blocos = [`${SIGLA_LOTERIA_ADMIN[loteria] || 'OT'}-${TIPO_ABREVIADO_ADMIN[tipo] || tipo}`];
   if (tipo === 'DESDOBRAMENTO') {
-    if (d.universo != null) partes.push(String(d.universo));
-    if (d.dezenas_por_jogo != null) partes.push(String(d.dezenas_por_jogo));
-    if (d.jogos_totais != null) partes.push(String(d.jogos_totais));
+    const numeros = [d.universo, d.dezenas_por_jogo, d.jogos_totais]
+      .filter(v => v != null).map(String);
+    if (numeros.length) blocos.push(numeros.join('x'));
     if (d.garante_acertos != null && d.acertos_necessarios != null) {
-      partes.push(`${d.garante_acertos}em${d.acertos_necessarios}`);
+      blocos.push(`${d.garante_acertos}em${d.acertos_necessarios}`);
     }
   }
-  return partes.join('-');
+  blocos.push(`v${versao}`);
+  return blocos.join('_');
+}
+
+// Qual `v` o servidor vai gravar, pelos conjuntos que esta tela já carregou.
+// Editando: o `v` do próprio conjunto é preservado, como na rota. Criando: a
+// próxima versão da loteria, contando também os arquivados (por isso
+// carregarConjuntos pede `incluir_arquivados=1`). Devolve null quando a tela
+// não tem como saber — nada carregado ainda — para não prometer um número que
+// pode não ser o gravado.
+function versaoPreviaConjunto(loteria) {
+  const campoId = document.getElementById('cj-id');
+  const id = campoId ? campoId.value : '';
+  const atual = id ? conjuntoPorId(id) : null;
+  if (atual && atual.loteria === loteria) {
+    const v = versaoDoNomeAdmin(atual.nome);
+    if (v != null) return v;
+  }
+  const todos = conjuntosCache.concat(conjuntosArquivadosCache);
+  if (!todos.length) return null;
+  return proximaVersaoConjuntoAdmin(todos.filter(c => c.loteria === loteria).map(c => c.nome));
 }
 
 // Enquanto a caixa "Nome automático" estiver marcada, o campo Nome segue
@@ -3396,13 +3452,20 @@ function atualizarNomeAutomaticoConjunto() {
   document.getElementById('cj-promessa-frase').textContent =
     tipo === 'DESDOBRAMENTO' ? fraseDesdobramentoConjunto(loteria, d) : '';
 
-  const nomeAuto = nomeAutomaticoConjuntoAdmin(loteria, tipo, d);
+  const versao = versaoPreviaConjunto(loteria);
+  // Sem saber o `v`, a tela mostra o nome sem ele e diz que o número sai ao
+  // salvar — melhor do que exibir um número que pode não ser o gravado.
+  const nomeAuto = nomeAutomaticoConjuntoAdmin(loteria, tipo, d, versao == null ? '' : versao);
   const previa = document.getElementById('cj-nome-previa');
   if (auto.checked) {
-    document.getElementById('cj-nome').value = nomeAuto;
-    previa.textContent = 'Se já existir um conjunto com este nome nesta loteria, o novo ganha um número no fim (-2, -3).';
+    document.getElementById('cj-nome').value = versao == null ? nomeAuto.replace(/_v$/, '') : nomeAuto;
+    previa.textContent = versao == null
+      ? 'O número da versão (_v1, _v2, ...) é definido ao salvar.'
+      : 'Este é o nome que será gravado.';
   } else {
-    previa.textContent = `Automático seria: ${nomeAuto}`;
+    previa.textContent = versao == null
+      ? `Automático seria: ${nomeAuto.replace(/_v$/, '')} (o número da versão sai ao salvar)`
+      : `Automático seria: ${nomeAuto}`;
   }
 }
 
@@ -3417,11 +3480,16 @@ function desligarNomeAutomaticoConjunto() {
 }
 
 function atualizarPreviaNomeConjunto() {
+  const loteria = document.getElementById('cj-loteria').value;
+  const versao = versaoPreviaConjunto(loteria);
   const nomeAuto = nomeAutomaticoConjuntoAdmin(
-    document.getElementById('cj-loteria').value,
+    loteria,
     document.getElementById('cj-estrategia-tipo').value,
-    lerDesdobramentoConjunto());
-  document.getElementById('cj-nome-previa').textContent = `Automático seria: ${nomeAuto}`;
+    lerDesdobramentoConjunto(),
+    versao == null ? '' : versao);
+  document.getElementById('cj-nome-previa').textContent = versao == null
+    ? `Automático seria: ${nomeAuto.replace(/_v$/, '')} (o número da versão sai ao salvar)`
+    : `Automático seria: ${nomeAuto}`;
 }
 
 // Parseia o textarea e valida contra a loteria escolhida, reaproveitando

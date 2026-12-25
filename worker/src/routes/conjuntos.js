@@ -8,7 +8,7 @@ import { LOTERIAS, regrasLoteria, validarJogo } from '../lib/loterias.js';
 import { serializeConjunto } from '../lib/serializers.js';
 import {
   TIPOS_ESTRATEGIA, TIPO_SEM_DEZENAS_BASE, TIPO_COM_DESDOBRAMENTO,
-  CAMPOS_DESDOBRAMENTO, nomeAutomaticoConjunto,
+  CAMPOS_DESDOBRAMENTO, nomeAutomaticoConjunto, proximaVersaoConjunto, versaoDoNome,
 } from '../lib/estrategias.js';
 import { planJogosRepetidos, lerDuplicados } from '../lib/conjuntos.js';
 
@@ -179,20 +179,45 @@ async function getConjuntoOrThrow(env, id) {
   return row;
 }
 
-// Nome final do conjunto. Digitado pelo organizador: devolvido como veio, e
-// uma colisão continua dando o 409 de sempre (ele escolheu o nome, só ele pode
-// trocar). Automático: o servidor monta o nome a partir da loteria, do tipo e
-// dos números do desdobramento e, se esse nome já existir nessa loteria,
-// acrescenta o menor sufixo livre (`-2`, `-3`, ...) em vez de recusar — dois
-// desdobramentos com os mesmos números geram o mesmo nome de propósito.
-// `idAtual` sai da conta na edição: o conjunto não colide consigo mesmo.
+// Nome final do conjunto.
+//
+// DIGITADO pelo organizador: devolvido como veio, e uma colisão continua dando
+// o 409 de sempre (ele escolheu o nome, só ele pode trocar). O `_v{n}` é só do
+// nome automático — e é por isso que um conjunto do formato antigo
+// (`MS-DESD-22-6-101-4em5`), editado com o nome automático desligado, continua
+// com o nome que o organizador já conhece: nada é renomeado retroativamente.
+//
+// AUTOMÁTICO: o servidor monta o nome a partir da loteria, do tipo, dos números
+// do desdobramento e de uma versão `_v{n}` sequencial POR LOTERIA.
+//
+//  - criando: a versão é a próxima da loteria, ou seja o maior `v` já usado
+//    nela + 1, contando também os arquivados (ver proximaVersaoConjunto). Nunca
+//    a quantidade de conjuntos: assim apagar ou arquivar um não faz o número
+//    voltar atrás e bater num nome que ainda existe.
+//  - editando: a versão do próprio conjunto é PRESERVADA (muda só o resto do
+//    nome, que acompanha os números novos), senão o nome mudaria a cada edição.
+//    Duas exceções caem na versão nova, porque não há versão a preservar: nome
+//    antigo sem `_v` e troca de loteria na edição (o `v` de uma loteria não vale
+//    na outra — a consulta abaixo é por loteria, então o conjunto nem aparece
+//    nela e o `else` resolve).
+//
+// O `_v{n}` garante a unicidade no caminho normal, mas não manda em nome
+// digitado à mão nem em dado importado: se mesmo assim o nome final já existir
+// nessa loteria, vale o menor sufixo livre (`-2`, `-3`, ...) em vez de recusar
+// — o índice único idx_conjuntos_nome não aceitaria a duplicata.
+// `idAtual` sai da conta da colisão: o conjunto não colide consigo mesmo.
 async function resolverNome(env, dados, idAtual = null) {
   if (!dados.nomeAutomatico) return dados.nome;
-  const base = nomeAutomaticoConjunto(dados.loteria, dados.tipo, dados.desdobramento);
   const { results } = await env.DB.prepare(
-    `SELECT nome FROM conjuntos_jogos WHERE loteria=? AND (? IS NULL OR id<>?)`
-  ).bind(dados.loteria, idAtual, idAtual).all();
-  const usados = new Set(results.map(r => r.nome));
+    `SELECT id, nome FROM conjuntos_jogos WHERE loteria=?`
+  ).bind(dados.loteria).all();
+  const atual = idAtual ? results.find(r => r.id === idAtual) : null;
+  const versaoAtual = atual ? versaoDoNome(atual.nome) : null;
+  const versao = versaoAtual != null
+    ? versaoAtual
+    : proximaVersaoConjunto(results.map(r => r.nome));
+  const base = nomeAutomaticoConjunto(dados.loteria, dados.tipo, dados.desdobramento, versao);
+  const usados = new Set(results.filter(r => r.id !== idAtual).map(r => r.nome));
   if (!usados.has(base)) return base;
   let n = 2;
   while (usados.has(`${base}-${n}`)) n++;

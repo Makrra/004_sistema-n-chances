@@ -21,15 +21,19 @@ import { describe, it, expect } from 'vitest';
 // test/publico-formatacao.test.js): os testes rodam dentro do workerd, que não
 // tem acesso ao sistema de arquivos.
 import HTML from '../public/index.html?raw';
-import { nomeAutomaticoConjunto, TIPOS_ESTRATEGIA } from '../src/lib/estrategias.js';
+import {
+  nomeAutomaticoConjunto, proximaVersaoConjunto, versaoDoNome, TIPOS_ESTRATEGIA,
+} from '../src/lib/estrategias.js';
 import { SIGLA_LOTERIA } from '../src/lib/negocio.js';
 
 // Cada trecho do espelho, recortado do HTML. `[\s\S]*?` porque as tabelas e a
 // função ocupam várias linhas; o `\n}` ancora o fim no fechamento em coluna 0.
 const TRECHOS = {
   siglas: /const SIGLA_LOTERIA_ADMIN = \{[\s\S]*?\n\};/,
-  tipos: /const TIPO_ABREVIADO_ADMIN = \{[\s\S]*?\};/,
-  funcao: /function nomeAutomaticoConjuntoAdmin\(loteria, tipo, d = \{\}\) \{[\s\S]*?\n\}/,
+  tipos: /const TIPO_ABREVIADO_ADMIN = \{[\s\S]*?\n\};/,
+  // Espelho da conta do `_v{n}`: a regex e as duas funções, em bloco.
+  versoes: /const RE_VERSAO_NOME_ADMIN = [\s\S]*?\nfunction proximaVersaoConjuntoAdmin\(nomes\) \{[\s\S]*?\n\}/,
+  funcao: /function nomeAutomaticoConjuntoAdmin\(loteria, tipo, d = \{\}, versao = 1\) \{[\s\S]*?\n\}/,
 };
 
 function extrairEspelho() {
@@ -45,19 +49,22 @@ function extrairEspelho() {
     return achado[0];
   });
   // eslint-disable-next-line no-new-func
-  return new Function(`${partes.join('\n')}\nreturn nomeAutomaticoConjuntoAdmin;`)();
+  return new Function(`${partes.join('\n')}\nreturn { nomeAutomaticoConjuntoAdmin, versaoDoNomeAdmin, proximaVersaoConjuntoAdmin };`)();
 }
 
 describe('o nome automático da tela espelha o do servidor', () => {
-  const nomeAdmin = extrairEspelho();
+  const espelho = extrairEspelho();
+  const nomeAdmin = espelho.nomeAutomaticoConjuntoAdmin;
 
-  it('extraiu uma função de verdade do HTML', () => {
+  it('extraiu funções de verdade do HTML', () => {
     expect(typeof nomeAdmin).toBe('function');
+    expect(typeof espelho.versaoDoNomeAdmin).toBe('function');
+    expect(typeof espelho.proximaVersaoConjuntoAdmin).toBe('function');
     // Prova que é a função certa, e não qualquer coisa que devolva string:
     expect(nomeAdmin('mega-sena', 'DESDOBRAMENTO', {
       universo: 22, dezenas_por_jogo: 6, jogos_totais: 101,
       garante_acertos: 4, acertos_necessarios: 5,
-    })).toBe('MS-DESD-22-6-101-4em5');
+    }, 1)).toBe('MS-DES_22x6x101_4em5_v1');
   });
 
   // Loterias: todas as conhecidas, mais duas desconhecidas (os dois lados têm
@@ -66,6 +73,8 @@ describe('o nome automático da tela espelha o do servidor', () => {
   // Tipos: todos os válidos, mais um fora da lista (os dois lados têm de usar o
   // tipo inteiro quando não há abreviação).
   const TIPOS = [...TIPOS_ESTRATEGIA, 'INVENTADO'];
+  // Versões: a primeira, uma qualquer e uma de dois dígitos.
+  const VERSOES = [1, 7, 42];
 
   // Combinações dos cinco números, incluindo campos faltando em todas as
   // posições e a promessa pela metade (um dos dois números ausente).
@@ -99,20 +108,42 @@ describe('o nome automático da tela espelha o do servidor', () => {
     for (const loteria of LOTERIAS) {
       for (const tipo of TIPOS) {
         for (const d of CASOS_DESDOBRAMENTO) {
-          const daTela = nomeAdmin(loteria, tipo, d);
-          const doServidor = nomeAutomaticoConjunto(loteria, tipo, paraServidor(d));
-          comparados += 1;
-          if (daTela !== doServidor) {
-            divergencias.push({ loteria, tipo, d, daTela, doServidor });
+          for (const versao of VERSOES) {
+            const daTela = nomeAdmin(loteria, tipo, d, versao);
+            const doServidor = nomeAutomaticoConjunto(loteria, tipo, paraServidor(d), versao);
+            comparados += 1;
+            if (daTela !== doServidor) {
+              divergencias.push({ loteria, tipo, d, versao, daTela, doServidor });
+            }
           }
         }
       }
     }
     // Guarda contra um teste que "passa" sem comparar nada: a varredura tem de
-    // ser grande mesmo (8 loterias × 6 tipos × 48 combinações).
-    expect(comparados).toBe(LOTERIAS.length * TIPOS.length * CASOS_DESDOBRAMENTO.length);
+    // ser grande mesmo (8 loterias × 6 tipos × 48 combinações × 3 versões).
+    expect(comparados).toBe(
+      LOTERIAS.length * TIPOS.length * CASOS_DESDOBRAMENTO.length * VERSOES.length);
     expect(comparados).toBeGreaterThan(600);
     expect(divergencias).toEqual([]);
+  });
+
+  // A tela só mostra o `_v{n}` certo se contar a versão como o servidor conta.
+  it('conta a próxima versão igual ao servidor', () => {
+    const LISTAS = [
+      [],
+      ['MS-SIM_v1'],
+      ['MS-SIM_v1', 'MS-DES_22x6x101_4em5_v2'],
+      ['MS-SIM_v1', 'MS-DES_v3'],
+      ['MS-SIM_v9', 'MS-DESD-22-6-101-4em5', 'Meu conjunto'],
+      ['MS-SIM_v3-2'],
+      ['MS-SIM_v12', 'MS-SIM_v2'],
+    ];
+    for (const nomes of LISTAS) {
+      expect(espelho.proximaVersaoConjuntoAdmin(nomes)).toBe(proximaVersaoConjunto(nomes));
+    }
+    for (const nome of LISTAS.flat().concat(['', 'MS-SIM_vX'])) {
+      expect(espelho.versaoDoNomeAdmin(nome)).toBe(versaoDoNome(nome));
+    }
   });
 
   it('sem desdobramento nenhum número entra no nome, dos dois lados', () => {
@@ -121,9 +152,10 @@ describe('o nome automático da tela espelha o do servidor', () => {
       garante_acertos: 4, acertos_necessarios: 5,
     };
     for (const tipo of TIPOS_ESTRATEGIA.filter(t => t !== 'DESDOBRAMENTO')) {
-      expect(nomeAdmin('quina', tipo, cheio))
-        .toBe(nomeAutomaticoConjunto('quina', tipo, paraServidor(cheio)));
-      expect(nomeAdmin('quina', tipo, cheio)).toBe(`QN-${tipo === 'SURPRESINHA' ? 'SURP' : tipo === 'FECHAMENTO' ? 'FECH' : tipo}`);
+      expect(nomeAdmin('quina', tipo, cheio, 2))
+        .toBe(nomeAutomaticoConjunto('quina', tipo, paraServidor(cheio), 2));
+      const TRES = { SIMPLES: 'SIM', FECHAMENTO: 'FEC', SURPRESINHA: 'SUR', TERCEIROS: 'TER' };
+      expect(nomeAdmin('quina', tipo, cheio, 2)).toBe(`QN-${TRES[tipo]}_v2`);
     }
   });
 
