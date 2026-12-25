@@ -3284,13 +3284,17 @@ async function abrirFormConjunto(id = null, duplicar = false) {
 }
 
 // Campo de desdobramento: só número, e opcional. `inputmode` faz o teclado do
-// celular abrir numérico; `type=number` já recusa letra.
+// celular abrir numérico; `type=number` já recusa letra. Tudo o que entra no
+// HTML passa por escapeHtmlAdmin: as colunas são INTEGER e o servidor só
+// aceita inteiro positivo, mas a defesa é em profundidade — escape aqui e
+// validação lá, cada um valendo por si.
 function campoNumeroConjunto(id, rotulo, valor, placeholder) {
   return `
     <div>
-      <label class="form-label" style="font-size:.7rem">${rotulo}</label>
+      <label class="form-label" style="font-size:.7rem">${escapeHtmlAdmin(rotulo)}</label>
       <input class="form-control" type="number" min="1" step="1" inputmode="numeric"
-             id="${id}" placeholder="${placeholder}" value="${valor != null ? valor : ''}"
+             id="${escapeHtmlAdmin(id)}" placeholder="${escapeHtmlAdmin(placeholder)}"
+             value="${valor != null ? escapeHtmlAdmin(String(valor)) : ''}"
              oninput="atualizarNomeAutomaticoConjunto()">
     </div>`;
 }
@@ -3311,12 +3315,15 @@ function alternarCamposEstrategiaConjunto() {
 }
 
 // Os cinco números do desdobramento, já como inteiros (campo vazio → null).
+// Mesmo crivo do servidor: só inteiro MAIOR QUE ZERO. O `min="1"` já evita na
+// prática, mas `parseInt` aceitaria 0 e negativo, e aí a prévia prometeria um
+// nome que o servidor recusa com 400. A prévia só promete o que dá para gravar.
 function lerDesdobramentoConjunto() {
   const num = id => {
     const v = (document.getElementById(id)?.value || '').trim();
     if (!v) return null;
-    const n = parseInt(v, 10);
-    return Number.isNaN(n) ? null : n;
+    const n = Number(v);
+    return Number.isInteger(n) && n > 0 ? n : null;
   };
   return {
     universo: num('cj-universo'),
@@ -3393,7 +3400,7 @@ function atualizarNomeAutomaticoConjunto() {
   const previa = document.getElementById('cj-nome-previa');
   if (auto.checked) {
     document.getElementById('cj-nome').value = nomeAuto;
-    previa.textContent = 'O servidor acrescenta -2, -3 se já houver um conjunto com este nome nesta loteria.';
+    previa.textContent = 'Se já existir um conjunto com este nome nesta loteria, o novo ganha um número no fim (-2, -3).';
   } else {
     previa.textContent = `Automático seria: ${nomeAuto}`;
   }
