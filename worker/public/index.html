@@ -150,6 +150,21 @@ select.form-control option { background: var(--bg); }
   max-height: 90vh; overflow-y: auto;
 }
 .modal-title { font-size: 1.1rem; font-weight: 700; margin-bottom: 20px; }
+/* Escolher conjunto abre por cima do modal que o chamou (200) e abaixo do
+   toast (300), senão o aviso de limite ficaria escondido atrás dele. */
+#modal-escolher-conjunto { z-index: 250; }
+/* Uma linha por conjunto, alvo de toque inteiro e nome que quebra em vez de
+   truncar: nome de conjunto é longo de propósito (MS-DES_22x6x101_4em5_v1). */
+.conj-opcao {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  width: 100%; text-align: left; cursor: pointer;
+  background: var(--card); color: var(--text);
+  border: 1px solid var(--border); border-radius: 10px;
+  padding: 12px; margin-bottom: 6px; font-size: .85rem; font-family: inherit;
+}
+.conj-opcao:hover, .conj-opcao:focus-visible { border-color: var(--accent); outline: none; }
+.conj-opcao-nome { font-weight: 600; word-break: break-word; }
+.conj-opcao-meta { font-size: .72rem; color: var(--muted); white-space: nowrap; }
 /* LIST ITEMS */
 .list-item {
   display: flex; align-items: center; gap: 12px;
@@ -535,6 +550,14 @@ select.form-control option { background: var(--bg); }
 <div class="modal-overlay" id="modal-conjunto">
   <div class="modal" id="modal-conjunto-content">
     <!-- preenchido dinamicamente por abrirFormConjunto() -->
+  </div>
+</div>
+
+<!-- Modal: escolher qual conjunto adicionar. Abre POR CIMA do modal de jogos ou
+     do de novo bolão (z-index maior), porque é de lá que ele é chamado. -->
+<div class="modal-overlay" id="modal-escolher-conjunto">
+  <div class="modal" id="modal-escolher-conjunto-content">
+    <!-- preenchido dinamicamente por abrirEscolhaConjunto() -->
   </div>
 </div>
 
@@ -1845,11 +1868,8 @@ async function abrirJogos(bolaoId) {
     <div class="divider"></div>
     <div class="section-title" style="font-size:.8rem;font-weight:700;color:var(--muted);margin:12px 0 8px">🎲 CONJUNTOS APLICADOS E COMPROVANTES</div>
     <div style="font-size:.75rem;color:var(--muted);margin-bottom:8px">
-      Os conjuntos abaixo são os que já estão aplicados neste bolão, com os comprovantes de cada aposta.
-      <b>Para corrigir só um comprovante</b> (número, data ou horário), edite os campos da aposta e clique em
-      <b>Salvar comprovante</b> nela: isso não encosta nos jogos nem nas outras apostas.
-      <b>Aplicar conjuntos</b> é outra coisa: serve para mudar QUAIS conjuntos o bolão tem, e
-      SUBSTITUI todos os jogos e todos os comprovantes do bolão.
+      <b>Salvar comprovante</b> corrige só aquela aposta.
+      <b>Aplicar conjuntos</b> substitui todos os jogos e comprovantes do bolão.
     </div>
     <div id="jg-conjuntos"></div>
     <button class="btn btn-sm" style="background:var(--green);color:#fff;margin:10px 0 16px"
@@ -3992,7 +4012,13 @@ function conjuntosDisponiveis(prefixo = 'nb') {
   const loteria = loteriaDoSeletor(prefixo);
   // Os conjuntos da loteria do bolão, e só eles: o servidor recusa os outros
   // com um 400 que a tela não teria como explicar.
-  return conjuntosCache.filter(c => c.loteria === loteria && !c.arquivado_em);
+  //
+  // `numeric` na comparação porque os nomes terminam em versão (..._v2, ..._v10):
+  // na ordem alfabética crua, v10 vem antes de v2 e a lista parece embaralhada
+  // justamente quando cresce.
+  return conjuntosCache
+    .filter(c => c.loteria === loteria && !c.arquivado_em)
+    .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR', { numeric: true }));
 }
 
 // `iniciais` preenche a lista de adicionados ao montar o bloco: é por onde o
@@ -4014,37 +4040,67 @@ function atualizarSeletorConjuntos(prefixo = 'nb', iniciais = null) {
     renderConjuntosAdicionados(prefixo);
     return;
   }
+  const total = conjuntosDisponiveis(prefixo).length;
   alvo.innerHTML = `
-    <input class="form-control" id="${prefixo}-conj-busca" placeholder="Buscar conjunto pelo nome"
-           oninput="filtrarConjuntos('${prefixo}')">
-    <div style="display:flex;gap:8px;align-items:flex-start;margin-top:6px">
-      <select class="form-control" id="${prefixo}-conj-opcoes" size="5"
-              style="flex:1;max-height:140px;overflow-y:auto"
-              ondblclick="adicionarConjunto('${prefixo}')"></select>
-      <button type="button" class="btn btn-sm" style="background:var(--accent2);color:var(--info)"
-              onclick="adicionarConjunto('${prefixo}')">Adicionar</button>
-    </div>
+    <button type="button" class="btn btn-sm btn-block" style="background:var(--accent2);color:var(--info)"
+            onclick="abrirEscolhaConjunto('${prefixo}')">+ Adicionar conjunto (${total} disponíve${total === 1 ? 'l' : 'is'})</button>
     <div id="${prefixo}-conj-lista" style="margin-top:8px"></div>
   `;
-  filtrarConjuntos(prefixo);
   renderConjuntosAdicionados(prefixo);
 }
 
-function filtrarConjuntos(prefixo = 'nb') {
-  const select = document.getElementById(`${prefixo}-conj-opcoes`);
-  if (!select) return;
-  const termo = (document.getElementById(`${prefixo}-conj-busca`)?.value || '').trim().toLowerCase();
-  const casam = conjuntosDisponiveis(prefixo)
-    .filter(c => !termo || c.nome.toLowerCase().includes(termo));
-  select.innerHTML = casam.length
-    ? casam.map(c => `<option value="${escapeHtmlAdmin(c.id)}">${escapeHtmlAdmin(c.nome)} — ${c.total_jogos} jogo(s)</option>`).join('')
-    : '<option disabled>Nenhum conjunto com esse nome.</option>';
-  if (casam.length) select.selectedIndex = 0;
+// Qual tela abriu a escolha: o modal é um só, servindo ao de novo bolão e ao de
+// jogos, então o prefixo precisa sobreviver entre abrir e clicar numa opção.
+let conjuntoEscolhaPrefixo = 'nb';
+
+function abrirEscolhaConjunto(prefixo = 'nb') {
+  conjuntoEscolhaPrefixo = prefixo;
+  document.getElementById('modal-escolher-conjunto-content').innerHTML = `
+    <div class="modal-title">Adicionar conjunto</div>
+    <input class="form-control" id="conj-escolha-busca" placeholder="Buscar pelo nome"
+           oninput="filtrarConjuntosEscolha()">
+    <div id="conj-escolha-lista" style="margin-top:10px"></div>
+    <button class="btn btn-block" style="background:var(--border);color:var(--muted);margin-top:4px"
+            onclick="closeModal('modal-escolher-conjunto')">Pronto</button>
+  `;
+  filtrarConjuntosEscolha();
+  openModal('modal-escolher-conjunto');
+  // Em celular o teclado subiria por cima da lista antes de o organizador ver o
+  // que existe, então o foco vai para o campo sem abrir o teclado sozinho.
+  if (window.matchMedia('(min-width: 768px)').matches) {
+    document.getElementById('conj-escolha-busca')?.focus();
+  }
 }
 
-function adicionarConjunto(prefixo = 'nb') {
-  const select = document.getElementById(`${prefixo}-conj-opcoes`);
-  const id = select?.value;
+function filtrarConjuntosEscolha() {
+  const alvo = document.getElementById('conj-escolha-lista');
+  if (!alvo) return;
+  const prefixo = conjuntoEscolhaPrefixo;
+  const termo = (document.getElementById('conj-escolha-busca')?.value || '').trim().toLowerCase();
+  const casam = conjuntosDisponiveis(prefixo)
+    .filter(c => !termo || c.nome.toLowerCase().includes(termo));
+  if (!casam.length) {
+    alvo.innerHTML = '<div class="card-sub">Nenhum conjunto com esse nome.</div>';
+    return;
+  }
+  // Quantas vezes cada um já está na lista: aplicar o MESMO conjunto duas vezes
+  // é legítimo (duas apostas, dois comprovantes), então o selo informa sem
+  // impedir o clique.
+  const jaNaLista = {};
+  (conjuntosAdicionados[prefixo] || []).forEach(item => {
+    jaNaLista[item.id] = (jaNaLista[item.id] || 0) + 1;
+  });
+  alvo.innerHTML = casam.map(c => {
+    const vezes = jaNaLista[c.id] || 0;
+    return `
+      <button type="button" class="conj-opcao" onclick="adicionarConjunto('${escapeHtmlAdmin(prefixo)}', '${escapeHtmlAdmin(c.id)}')">
+        <span class="conj-opcao-nome">${escapeHtmlAdmin(c.nome)}</span>
+        <span class="conj-opcao-meta">${c.total_jogos} jogo(s)${vezes ? ` · ✓ ${vezes}×` : ''}</span>
+      </button>`;
+  }).join('');
+}
+
+function adicionarConjunto(prefixo = 'nb', id = null) {
   if (!id) { toast('Escolha um conjunto na lista.', true); return; }
   const lista = (conjuntosAdicionados[prefixo] ||= []);
   if (lista.length >= MAX_CONJUNTOS_POR_APLICACAO) {
@@ -4055,6 +4111,13 @@ function adicionarConjunto(prefixo = 'nb') {
     id, comprovante_numero: '', comprovante_data: '', comprovante_horario: '',
   });
   renderConjuntosAdicionados(prefixo);
+  // A escolha continua aberta para adicionar vários de uma vez: o selo "✓ 2×"
+  // de cada linha precisa acompanhar. Sem o modal aberto, não há o que atualizar.
+  const nome = conjuntoPorId(id)?.nome;
+  if (document.getElementById('modal-escolher-conjunto').classList.contains('open')) {
+    filtrarConjuntosEscolha();
+    toast(`${nome || 'Conjunto'} adicionado (${lista.length} no total).`);
+  }
 }
 
 function removerConjuntoAdicionado(prefixo, posicao) {
@@ -4106,8 +4169,8 @@ function renderConjuntosAdicionados(prefixo = 'nb') {
           </div>
         </div>
         <div style="font-size:.68rem;color:var(--muted);margin-top:4px">${item.ordem
-          ? `Aposta ${item.ordem}, já gravada — "Salvar comprovante" corrige só os três campos abaixo.`
-          : 'Ainda não aplicado: os campos abaixo só são gravados por "Aplicar conjuntos".'}</div>
+          ? `Aposta ${item.ordem} · gravada`
+          : 'Ainda não aplicado'}</div>
         <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-top:6px">
           ${campo(i, 'comprovante_numero', item.comprovante_numero, 'Nº do comprovante')}
           ${campo(i, 'comprovante_data', item.comprovante_data, 'Data do comprovante', 'date')}
