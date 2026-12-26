@@ -197,12 +197,13 @@ select.form-control option { background: var(--bg); }
 .tab-btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
 /* BARRA DE FILTROS DOS BOLÕES (situação + loteria) */
 .filtros-boloes { margin-bottom: 14px; }
-.filtros-linha { display: flex; align-items: center; gap: 10px; }
+.filtros-linha { display: flex; align-items: flex-start; gap: 10px; }
 .filtros-linha .tabs { margin-bottom: 0; flex: 1 1 auto; min-width: 0; }
-.filtros-linha .btn { flex: 0 0 auto; }
-/* Rola na horizontal (dedo ou trackpad) sem a barra de rolagem por cima do filete */
-.filtros-boloes .tabs { scrollbar-width: none; -ms-overflow-style: none; padding-bottom: 0; }
-.filtros-boloes .tabs::-webkit-scrollbar { display: none; }
+.filtros-linha .btn { flex: 0 0 auto; align-self: flex-start; }
+/* As pastilhas quebram linha em vez de rolar: o botão Conjuntos tem fundo
+   sólido e, com rolagem, encobria "Fechados"/"Sorteados" em telas estreitas.
+   Quebrando linha nada fica cortado e não há rolagem invisível para descobrir. */
+.filtros-boloes .tabs { flex-wrap: wrap; overflow: visible; row-gap: 6px; padding-bottom: 0; }
 .tabs-loterias { margin-bottom: 0; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
 /* Contador: mesmo rótulo, tom mais apagado */
 .tab-count { margin-left: 6px; opacity: .55; font-variant-numeric: tabular-nums; }
@@ -213,6 +214,11 @@ select.form-control option { background: var(--bg); }
 .tab-btn-loteria { color: var(--text); }
 .tab-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
 .tab-btn-loteria.active .tab-dot { background: currentColor; opacity: .55; }
+/* Telas estreitas: pastilhas e botão mais justos, para caber mais por linha */
+@media (max-width: 420px) {
+  .filtros-boloes .tab-btn { padding: 6px 10px; }
+  .filtros-linha .btn { padding: 6px 10px; }
+}
 /* TOAST */
 .toast {
   position: fixed; top: 70px; left: 50%; transform: translateX(-50%) translateY(-20px);
