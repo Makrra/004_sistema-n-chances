@@ -195,29 +195,58 @@ select.form-control option { background: var(--bg); }
   font-size: 0.8rem; cursor: pointer; transition: all .2s;
 }
 .tab-btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
-/* BARRA DE FILTROS DOS BOLÕES (situação + loteria) */
-.filtros-boloes { margin-bottom: 14px; }
-.filtros-linha { display: flex; align-items: flex-start; gap: 10px; }
-.filtros-linha .tabs { margin-bottom: 0; flex: 1 1 auto; min-width: 0; }
-.filtros-linha .btn { flex: 0 0 auto; align-self: flex-start; }
-/* As pastilhas quebram linha em vez de rolar: o botão Conjuntos tem fundo
-   sólido e, com rolagem, encobria "Fechados"/"Sorteados" em telas estreitas.
-   Quebrando linha nada fica cortado e não há rolagem invisível para descobrir. */
-.filtros-boloes .tabs { flex-wrap: wrap; overflow: visible; row-gap: 6px; padding-bottom: 0; }
-.tabs-loterias { margin-bottom: 0; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
+/* BARRA DE FILTROS DOS BOLÕES (situação + loteria)
+   Dois menus suspensos e o botão Conjuntos numa única linha: a barra tem
+   altura fixa por mais loterias que venham a existir (as pastilhas antigas
+   quebravam em várias filas em telas estreitas). */
+.filtros-boloes { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; }
+.filtro-menu { position: relative; min-width: 0; }
+.filtro-trigger {
+  display: inline-flex; align-items: center; gap: 2px; max-width: 100%;
+  padding: 6px 12px; border-radius: 20px;
+  border: 1px solid var(--border); background: none; color: var(--text);
+  font-size: 0.8rem; font-family: inherit; cursor: pointer; transition: all .2s;
+}
+.filtro-trigger:hover { border-color: var(--accent); }
+/* Filtro ativo (diferente de "Todos"/"Todas") fica destacado para o usuário
+   perceber que a lista está filtrada mesmo com o menu fechado. */
+.filtro-trigger.ativo { background: var(--accent); border-color: var(--accent); color: #fff; }
+.filtro-rotulo { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.filtro-seta { font-size: .6rem; opacity: .7; flex-shrink: 0; margin-left: 4px; }
+.filtro-conjuntos { margin-left: auto; flex: 0 0 auto; }
 /* Contador: mesmo rótulo, tom mais apagado */
 .tab-count { margin-left: 6px; opacity: .55; font-variant-numeric: tabular-nums; }
-.tab-btn.active .tab-count { opacity: .8; }
-/* Pastilha de loteria: inativa = texto claro legível sobre o fundo escuro,
-   com a cor oficial só na borda e no ponto (cores como o azul da Quina não
-   passam no contraste como cor de texto); ativa = fundo na cor + corTexto. */
-.tab-btn-loteria { color: var(--text); }
-.tab-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
-.tab-btn-loteria.active .tab-dot { background: currentColor; opacity: .55; }
-/* Telas estreitas: pastilhas e botão mais justos, para caber mais por linha */
+.filtro-trigger.ativo .tab-count { opacity: .8; }
+.tab-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; vertical-align: middle; flex-shrink: 0; }
+/* MENU SUSPENSO DOS FILTROS
+   z-index 150 fica acima do FAB (99) e da navegação inferior (100) e abaixo
+   dos modais (200). O menu flutua (position:absolute), então não empurra a
+   lista de bolões. O de loteria é ancorado à direita do próprio botão: em
+   375px um menu alinhado à esquerda passaria da borda da tela. */
+.filtro-pop {
+  position: absolute; top: calc(100% + 6px); left: 0;
+  min-width: 100%; width: max-content;
+  max-width: min(280px, calc(100vw - 32px));
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 12px; padding: 6px; z-index: 150;
+  box-shadow: 0 8px 24px rgba(0,0,0,.45);
+  max-height: 60vh; overflow-y: auto;
+}
+.filtro-pop-direita { left: auto; right: 0; }
+.filtro-opt {
+  display: flex; align-items: center; width: 100%; gap: 0;
+  padding: 8px 10px; border: none; background: none; color: var(--text);
+  font-size: .8rem; font-family: inherit; text-align: left; cursor: pointer;
+  border-radius: 8px; transition: background .2s;
+}
+.filtro-opt:hover, .filtro-opt:focus-visible { background: var(--card); outline: none; }
+.filtro-opt[aria-checked="true"] { background: var(--card); font-weight: 600; }
+.filtro-opt .tab-count { margin-left: auto; padding-left: 12px; }
+/* Telas estreitas: Conjuntos fica só com o ícone (tem aria-label) para os
+   três elementos caberem na linha sem corte nem sobreposição. */
 @media (max-width: 420px) {
-  .filtros-boloes .tab-btn { padding: 6px 10px; }
-  .filtros-linha .btn { padding: 6px 10px; }
+  .filtro-trigger { padding: 6px 10px; }
+  .filtro-conjuntos-txt { display: none; }
 }
 /* TOAST */
 .toast {
@@ -310,13 +339,24 @@ select.form-control option { background: var(--bg); }
 
 <!-- ======= PAGE: BOLÕES ======= -->
 <div class="page" id="page-boloes">
+  <!-- Rótulos dos botões e opções dos menus são montados por renderFiltrosBoloes() -->
   <div class="filtros-boloes">
-    <div class="filtros-linha">
-      <!-- Pastilhas de situação e de loteria são montadas por renderFiltrosBoloes() -->
-      <div class="tabs" id="boloes-tabs" role="group" aria-label="Filtrar bolões por situação"></div>
-      <button class="btn btn-sm" style="background:var(--border);color:var(--text)" onclick="goPage('conjuntos')">🎲 Conjuntos</button>
+    <div class="filtro-menu" id="filtro-situacao-wrap">
+      <button type="button" class="filtro-trigger" id="filtro-situacao-btn"
+              aria-haspopup="menu" aria-expanded="false" aria-controls="filtro-situacao-menu"
+              onclick="toggleFiltroMenu('situacao')"></button>
+      <div class="filtro-pop" id="filtro-situacao-menu" role="menu"
+           aria-label="Filtrar bolões por situação" hidden></div>
     </div>
-    <div class="tabs tabs-loterias" id="boloes-tabs-loteria" role="group" aria-label="Filtrar bolões por loteria"></div>
+    <div class="filtro-menu" id="filtro-loteria-wrap">
+      <button type="button" class="filtro-trigger" id="filtro-loteria-btn"
+              aria-haspopup="menu" aria-expanded="false" aria-controls="filtro-loteria-menu"
+              onclick="toggleFiltroMenu('loteria')"></button>
+      <div class="filtro-pop filtro-pop-direita" id="filtro-loteria-menu" role="menu"
+           aria-label="Filtrar bolões por loteria" hidden></div>
+    </div>
+    <button class="btn btn-sm filtro-conjuntos" style="background:var(--border);color:var(--text)"
+            aria-label="Conjuntos" onclick="goPage('conjuntos')"><span aria-hidden="true">🎲</span><span class="filtro-conjuntos-txt"> Conjuntos</span></button>
   </div>
   <div id="boloes-list"></div>
   <button class="fab" onclick="replicarOrigemId=null;openModal('modal-novo-bolao');prepararSeletorConjuntos('nb')">+</button>
@@ -1347,49 +1387,126 @@ function loteriasComBolao() {
   return Object.keys(LOTERIAS_CORES).filter(k => allBoloes.some(b => loteriaDoBolao(b) === k));
 }
 
-// O filtro é identificado por data-filtro, nunca pela posição na barra.
+// ---- Menus suspensos dos filtros -----------------------------------------
+// Primeiro dropdown feito à mão neste arquivo (não havia padrão a seguir).
+// Regras: só um menu aberto por vez; fecha ao escolher, ao clicar fora e no
+// Esc; o foco volta para o botão que abriu.
+let filtroMenuAberto = null; // 'situacao' | 'loteria' | null
+
+function fecharFiltroMenus(devolverFoco) {
+  const qualEstava = filtroMenuAberto;
+  filtroMenuAberto = null;
+  for (const qual of ['situacao', 'loteria']) {
+    const pop = document.getElementById('filtro-' + qual + '-menu');
+    const btn = document.getElementById('filtro-' + qual + '-btn');
+    if (pop) pop.hidden = true;
+    if (btn) btn.setAttribute('aria-expanded', 'false');
+  }
+  if (devolverFoco && qualEstava) {
+    const btn = document.getElementById('filtro-' + qualEstava + '-btn');
+    if (btn) btn.focus();
+  }
+}
+
+function toggleFiltroMenu(qual) {
+  const jaEstavaAberto = filtroMenuAberto === qual;
+  fecharFiltroMenus(false); // abrir um fecha o outro
+  if (jaEstavaAberto) return;
+  const pop = document.getElementById('filtro-' + qual + '-menu');
+  const btn = document.getElementById('filtro-' + qual + '-btn');
+  if (!pop || !btn) return;
+  pop.hidden = false;
+  btn.setAttribute('aria-expanded', 'true');
+  filtroMenuAberto = qual;
+  const foco = pop.querySelector('[aria-checked="true"]') || pop.querySelector('button');
+  if (foco) foco.focus();
+}
+
+// Esc fecha devolvendo o foco; clique fora fecha sem mexer no foco.
+document.addEventListener('keydown', (e) => {
+  if (!filtroMenuAberto) return;
+  if (e.key === 'Escape') { e.stopPropagation(); fecharFiltroMenus(true); return; }
+  if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+  const pop = document.getElementById('filtro-' + filtroMenuAberto + '-menu');
+  if (!pop || !pop.contains(document.activeElement)) return;
+  e.preventDefault();
+  const opts = Array.from(pop.querySelectorAll('button'));
+  const i = opts.indexOf(document.activeElement);
+  const prox = e.key === 'ArrowDown' ? i + 1 : i - 1;
+  if (opts.length) opts[(prox + opts.length) % opts.length].focus();
+});
+document.addEventListener('click', (e) => {
+  if (!filtroMenuAberto) return;
+  if (e.target.closest && e.target.closest('.filtro-menu')) return;
+  fecharFiltroMenus(false);
+});
+
+// O filtro é identificado por data-filtro, nunca pela posição no menu.
+// Fecha antes de re-renderizar: renderFiltrosBoloes() reescreve as opções, e
+// o foco só sobrevive porque volta para o botão, que não é recriado.
 function filterBoloes(status) {
+  fecharFiltroMenus(true);
   currentBolaoFilter = status;
   renderBoloes();
 }
 
 function filterBoloesLoteria(loteria) {
+  fecharFiltroMenus(true);
   currentBolaoLoteriaFilter = loteria;
   renderBoloes();
 }
 
 function renderFiltrosBoloes() {
-  const barraSituacao = document.getElementById('boloes-tabs');
-  const barraLoteria  = document.getElementById('boloes-tabs-loteria');
-  if (!barraSituacao || !barraLoteria) return;
+  const btnSituacao = document.getElementById('filtro-situacao-btn');
+  const popSituacao = document.getElementById('filtro-situacao-menu');
+  const wrapLoteria = document.getElementById('filtro-loteria-wrap');
+  const btnLoteria  = document.getElementById('filtro-loteria-btn');
+  const popLoteria  = document.getElementById('filtro-loteria-menu');
+  if (!btnSituacao || !popSituacao || !btnLoteria || !popLoteria || !wrapLoteria) return;
 
   // Contador de cada situação já respeita a loteria ativa, e vice-versa.
-  barraSituacao.innerHTML = SITUACOES_BOLAO.map(s => {
-    const n = allBoloes.filter(b => casaSituacao(b, s.valor) && casaLoteria(b, currentBolaoLoteriaFilter)).length;
+  const contaSituacao = (valor) =>
+    allBoloes.filter(b => casaSituacao(b, valor) && casaLoteria(b, currentBolaoLoteriaFilter)).length;
+
+  const sAtiva = SITUACOES_BOLAO.find(s => s.valor === currentBolaoFilter) || SITUACOES_BOLAO[0];
+  btnSituacao.className = 'filtro-trigger' + (currentBolaoFilter !== 'todos' ? ' ativo' : '');
+  btnSituacao.innerHTML = `<span class="filtro-rotulo">${escapeHtmlAdmin(sAtiva.rotulo)}</span>`
+    + `<span class="tab-count">${contaSituacao(sAtiva.valor)}</span>`
+    + '<span class="filtro-seta" aria-hidden="true">▾</span>';
+  popSituacao.innerHTML = SITUACOES_BOLAO.map(s => {
     const ativo = s.valor === currentBolaoFilter;
-    return `<button type="button" class="tab-btn${ativo ? ' active' : ''}" data-filtro="${escapeHtmlAdmin(s.valor)}"`
-      + ` aria-pressed="${ativo}" onclick="filterBoloes('${escapeHtmlAdmin(s.valor)}')">`
-      + `${escapeHtmlAdmin(s.rotulo)}<span class="tab-count">${n}</span></button>`;
+    return `<button type="button" role="menuitemradio" class="filtro-opt" data-filtro="${escapeHtmlAdmin(s.valor)}"`
+      + ` aria-checked="${ativo}" onclick="filterBoloes('${escapeHtmlAdmin(s.valor)}')">`
+      + `<span class="filtro-rotulo">${escapeHtmlAdmin(s.rotulo)}</span>`
+      + `<span class="tab-count">${contaSituacao(s.valor)}</span></button>`;
   }).join('');
 
+  // As loterias listadas são as que têm bolão cadastrado, contadas sobre
+  // todos os bolões: nenhuma some debaixo do dedo ao trocar a situação — a
+  // que não tem bolão na situação atual aparece com contador 0.
   const chaves = loteriasComBolao();
-  if (!chaves.length) { barraLoteria.innerHTML = ''; barraLoteria.style.display = 'none'; return; }
-  barraLoteria.style.display = '';
-  const itens = [{ chave: 'todas', nome: 'Todas', cor: null, corTexto: null }]
-    .concat(chaves.map(k => ({ chave: k, nome: LOTERIAS_CORES[k].nome, cor: LOTERIAS_CORES[k].cor, corTexto: LOTERIAS_CORES[k].corTexto })));
-  barraLoteria.innerHTML = itens.map(it => {
-    const n = allBoloes.filter(b => casaSituacao(b, currentBolaoFilter) && casaLoteria(b, it.chave)).length;
+  if (!chaves.length) { popLoteria.innerHTML = ''; wrapLoteria.style.display = 'none'; return; }
+  wrapLoteria.style.display = '';
+  const itens = [{ chave: 'todas', nome: 'Todas', cor: null }]
+    .concat(chaves.map(k => ({ chave: k, nome: LOTERIAS_CORES[k].nome, cor: LOTERIAS_CORES[k].cor })));
+  const contaLoteria = (chave) =>
+    allBoloes.filter(b => casaSituacao(b, currentBolaoFilter) && casaLoteria(b, chave)).length;
+  const pontoDe = (cor) => cor ? `<span class="tab-dot" style="background:${cor}" aria-hidden="true"></span>` : '';
+
+  const itAtivo = itens.find(it => it.chave === currentBolaoLoteriaFilter) || itens[0];
+  btnLoteria.className = 'filtro-trigger';
+  btnLoteria.style.borderColor = itAtivo.cor || '';
+  btnLoteria.innerHTML = pontoDe(itAtivo.cor)
+    + `<span class="filtro-rotulo">${escapeHtmlAdmin(itAtivo.nome)}</span>`
+    + `<span class="tab-count">${contaLoteria(itAtivo.chave)}</span>`
+    + '<span class="filtro-seta" aria-hidden="true">▾</span>';
+  popLoteria.innerHTML = itens.map(it => {
     const ativo = it.chave === currentBolaoLoteriaFilter;
-    let estilo = '', ponto = '';
-    if (it.cor) {
-      estilo = ativo
-        ? `background:${it.cor};border-color:${it.cor};color:${it.corTexto}`
-        : `border-color:${it.cor}`;
-      ponto = ativo ? '<span class="tab-dot"></span>' : `<span class="tab-dot" style="background:${it.cor}"></span>`;
-    }
-    return `<button type="button" class="tab-btn tab-btn-loteria${ativo ? ' active' : ''}" data-filtro="${escapeHtmlAdmin(it.chave)}"`
-      + ` style="${estilo}" aria-pressed="${ativo}" onclick="filterBoloesLoteria('${escapeHtmlAdmin(it.chave)}')">`
-      + `${ponto}${escapeHtmlAdmin(it.nome)}<span class="tab-count">${n}</span></button>`;
+    return `<button type="button" role="menuitemradio" class="filtro-opt" data-filtro="${escapeHtmlAdmin(it.chave)}"`
+      + ` aria-checked="${ativo}" onclick="filterBoloesLoteria('${escapeHtmlAdmin(it.chave)}')">`
+      + pontoDe(it.cor)
+      + `<span class="filtro-rotulo">${escapeHtmlAdmin(it.nome)}</span>`
+      + `<span class="tab-count">${contaLoteria(it.chave)}</span></button>`;
   }).join('');
 }
 
