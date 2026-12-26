@@ -270,6 +270,12 @@ describe('serializeConjunto', () => {
       tipo: 'FECHAMENTO',
       dezenas_base: [1, 4, 7, 12],
       descricao: 'Fechamento 20 dezenas em 6',
+      // Campos do desdobramento (0015): vêm sempre, nulos nos outros tipos.
+      universo: null,
+      dezenas_por_jogo: null,
+      jogos_totais: null,
+      garante_acertos: null,
+      acertos_necessarios: null,
     });
   });
 

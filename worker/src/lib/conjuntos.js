@@ -4,6 +4,7 @@
 // Função pura, sem acesso ao banco: as rotas leem os conjuntos do D1 e
 // entregam prontos. Mesmo padrão de nome dos plan* de negocio.js.
 import { validarJogo } from './loterias.js';
+import { ApiError } from './errors.js';
 
 // Cópia ordenada — a ordem digitada não importa para a identidade do jogo.
 export function normalizarDezenas(dezenas) {
@@ -12,6 +13,61 @@ export function normalizarDezenas(dezenas) {
 
 export function chaveJogo(dezenas) {
   return normalizarDezenas(dezenas).join('-');
+}
+
+// Única definição de "jogo repetido" no sistema: usada pelo cadastro de jogos
+// de um bolão, pelo cadastro de um conjunto e pela aplicação de conjuntos a um
+// bolão. A chave é chaveJogo(dezenas) — a ordem digitada não importa.
+//
+// `linhas` guarda TODAS as ocorrências (1-based) para a mensagem poder dizer
+// "linhas 2 e 7"; `vezes` é a contagem, igual a linhas.length.
+export function detectarRepetidos(jogos) {
+  const porChave = new Map();
+  jogos.forEach((dezenas, i) => {
+    const chave = chaveJogo(dezenas);
+    const registro = porChave.get(chave);
+    if (registro) {
+      registro.vezes += 1;
+      registro.linhas.push(i + 1);
+    } else {
+      porChave.set(chave, { dezenas: normalizarDezenas(dezenas), vezes: 1, linhas: [i + 1] });
+    }
+  });
+  return [...porChave.values()].filter(r => r.vezes > 1);
+}
+
+// Política de jogos repetidos, igual no cadastro e na aplicação de conjuntos.
+// Estava em routes/jogos.js sem export; as três rotas que a usam agora
+// importam daqui, para não haver duas listas de valores válidos.
+export const DUPLICADOS_VALIDOS = ['avisar', 'manter', 'remover'];
+
+// Lê o campo `duplicados` do corpo: ausente vale 'avisar', fora da lista é 400.
+export function lerDuplicados(valor) {
+  const duplicados = valor == null ? 'avisar' : valor;
+  if (!DUPLICADOS_VALIDOS.includes(duplicados)) {
+    throw new ApiError(400, `duplicados deve ser um de: ${DUPLICADOS_VALIDOS.join(', ')}.`);
+  }
+  return duplicados;
+}
+
+// Resolve a política de repetidos de um cadastro: devolve `repetidos` quando o
+// chamador deve responder 409, ou a lista de jogos já tratada. Não lança nem
+// monta Response: a rota decide o formato, como todo plan* deste projeto.
+export function planJogosRepetidos(jogos, duplicados = 'avisar') {
+  const repetidos = detectarRepetidos(jogos);
+  if (duplicados === 'avisar' && repetidos.length) return { ok: false, repetidos, jogos: null };
+  if (duplicados === 'remover') {
+    const vistos = new Set();
+    const unicos = [];
+    for (const dezenas of jogos) {
+      const chave = chaveJogo(dezenas);
+      if (vistos.has(chave)) continue;
+      vistos.add(chave);
+      unicos.push(dezenas);
+    }
+    return { ok: true, repetidos, jogos: unicos };
+  }
+  return { ok: true, repetidos, jogos };
 }
 
 function recusa(motivo, erro, duplicados = []) {
@@ -77,18 +133,17 @@ export function planAplicarConjuntos({ loteriaBolao, conjuntos, duplicados = 'av
   // relatório de repetidos poder dizer de onde cada um veio.
   const sequencia = conjuntos.flatMap(c => c.jogos.map(dezenas => ({ dezenas, origem: c.nome })));
 
-  const porChave = new Map();
-  for (const item of sequencia) {
-    const chave = chaveJogo(item.dezenas);
-    const registro = porChave.get(chave);
-    if (registro) {
-      registro.vezes += 1;
-      if (!registro.conjuntos.includes(item.origem)) registro.conjuntos.push(item.origem);
-    } else {
-      porChave.set(chave, { dezenas: normalizarDezenas(item.dezenas), vezes: 1, conjuntos: [item.origem] });
+  // Reusa a detecção comum e acrescenta de onde cada repetido veio — `linhas`
+  // é a posição na sequência concatenada, que não quer dizer nada para quem
+  // escolheu conjuntos, então vira `conjuntos`.
+  const repetidos = detectarRepetidos(sequencia.map(item => item.dezenas)).map(r => {
+    const origens = [];
+    for (const linha of r.linhas) {
+      const origem = sequencia[linha - 1].origem;
+      if (!origens.includes(origem)) origens.push(origem);
     }
-  }
-  const repetidos = [...porChave.values()].filter(r => r.vezes > 1);
+    return { dezenas: r.dezenas, vezes: r.vezes, conjuntos: origens };
+  });
 
   if (duplicados === 'avisar' && repetidos.length) {
     return recusa('duplicados', null, repetidos);

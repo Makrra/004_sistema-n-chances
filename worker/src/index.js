@@ -64,6 +64,7 @@ const routes = [
   { method: 'GET',    pattern: new URLPattern({ pathname: '/api/boloes/:id/jogos' }),               handler: (env, req, p) => jogos.getJogos(env, p.id) },
   { method: 'PUT',    pattern: new URLPattern({ pathname: '/api/boloes/:id/jogos' }),               handler: (env, req, p) => jogos.putJogos(env, req, p.id) },
   { method: 'POST',   pattern: new URLPattern({ pathname: '/api/boloes/:id/jogos/conjuntos' }),     handler: (env, req, p) => jogos.aplicarConjuntos(env, req, p.id) },
+  { method: 'PATCH',  pattern: new URLPattern({ pathname: '/api/boloes/:id/apostas/:ordem/comprovante' }), handler: (env, req, p) => jogos.editarComprovanteAposta(env, req, p.id, p.ordem) },
   { method: 'GET',    pattern: new URLPattern({ pathname: '/api/boloes/:id/resultado' }),           handler: (env, req, p) => jogos.getResultado(env, p.id) },
   { method: 'PUT',    pattern: new URLPattern({ pathname: '/api/boloes/:id/resultado' }),           handler: (env, req, p) => jogos.putResultado(env, req, p.id) },
 

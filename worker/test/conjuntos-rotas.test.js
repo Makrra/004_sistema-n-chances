@@ -78,6 +78,27 @@ describe('POST /api/conjuntos', () => {
     const outro = await criarValido({ loteria: 'mega-sena', jogos: [[1, 2, 3, 4, 5, 6]] });
     expect(outro.loteria).toBe('mega-sena');
   });
+
+  it('aceita o tipo TERCEIROS', async () => {
+    const res = await conjuntos.criar(env, req({
+      nome: 'Bolão do escritório', loteria: 'quina',
+      estrategia: { tipo: 'TERCEIROS' },
+      jogos: [[1, 2, 3, 4, 5]],
+    }, { url: 'http://t/api/conjuntos' }));
+    const { conjunto } = await res.json();
+    expect(conjunto.estrategia.tipo).toBe('TERCEIROS');
+  });
+
+  it('descarta dezenas-base quando o tipo é TERCEIROS', async () => {
+    const res = await conjuntos.criar(env, req({
+      nome: 'Terceiros com base', loteria: 'quina',
+      estrategia: { tipo: 'TERCEIROS', dezenas_base: [1, 2, 3, 4, 5, 6] },
+      jogos: [[1, 2, 3, 4, 5]],
+    }, { url: 'http://t/api/conjuntos' }));
+    expect(res.status).toBe(200);
+    const { conjunto } = await res.json();
+    expect(conjunto.estrategia.dezenas_base).toBeNull();
+  });
 });
 
 describe('GET /api/conjuntos', () => {
@@ -181,5 +202,62 @@ describe('lerConjuntos', () => {
     const lidos = await conjuntos.lerConjuntos(env, ['nao-existe', a.id]);
     expect(lidos).toHaveLength(1);
     expect(lidos[0].id).toBe(a.id);
+  });
+});
+
+// O comprovante pertence à aplicação do conjunto num bolão, não ao conjunto: o
+// mesmo conjunto é apostado em vários concursos, cada um com o seu.
+describe('o conjunto não guarda comprovante', () => {
+  const COMPROVANTE = {
+    comprovante_numero: '999', comprovante_data: '2026-12-20', comprovante_horario: '19:30',
+  };
+
+  function esperarSemComprovante(conjunto) {
+    expect(conjunto).not.toHaveProperty('comprovante_numero');
+    expect(conjunto).not.toHaveProperty('comprovante_data');
+    expect(conjunto).not.toHaveProperty('comprovante_horario');
+  }
+
+  it('ignora comprovante enviado ao criar conjunto', async () => {
+    const criado = await criarValido(COMPROVANTE);
+    esperarSemComprovante(criado);
+
+    const { conjunto } = await (await conjuntos.detalhe(env, criado.id)).json();
+    esperarSemComprovante(conjunto);
+    const { conjuntos: lista } = await (await conjuntos.listar(env, req(undefined, { method: 'GET' }))).json();
+    esperarSemComprovante(lista[0]);
+    const [lido] = await conjuntos.lerConjuntos(env, [criado.id]);
+    esperarSemComprovante(lido);
+  });
+
+  // A tela antiga segue mandando os campos até ser trocada: ignorar, não recusar.
+  it('ignora comprovante enviado ao atualizar, mesmo fora do formato', async () => {
+    const criado = await criarValido();
+    const res = await conjuntos.atualizar(env, req({
+      ...CORPO_VALIDO, observacao: 'nova', ...COMPROVANTE, comprovante_data: '20/12/2026',
+    }, { method: 'PUT' }), criado.id);
+    expect(res.status).toBe(200);
+
+    const { conjunto } = await (await conjuntos.detalhe(env, criado.id)).json();
+    expect(conjunto.observacao).toBe('nova');
+    expect(conjunto.atualizado_em).toBeTruthy();
+    esperarSemComprovante(conjunto);
+  });
+});
+
+// lerComprovante continua em uso pelo comprovante de putEstrategia.
+describe('lerComprovante', () => {
+  it.each(['14/12/2026', '2026-1-4', '2026-12-14T19:32'])('recusa data fora do formato: %s', data => {
+    expect(() => conjuntos.lerComprovante({ comprovante_data: data })).toThrow('AAAA-MM-DD');
+  });
+
+  it.each(['9:05', '19h32', '19:32:00'])('recusa horario fora do formato: %s', horario => {
+    expect(() => conjuntos.lerComprovante({ comprovante_horario: horario })).toThrow('HH:MM');
+  });
+
+  it.each([undefined, null, '', '  '])('trata %j como ausência', vazio => {
+    expect(conjuntos.lerComprovante({
+      comprovante_numero: vazio, comprovante_data: vazio, comprovante_horario: vazio,
+    })).toEqual({ comprovanteNumero: null, comprovanteData: null, comprovanteHorario: null });
   });
 });
