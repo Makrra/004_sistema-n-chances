@@ -138,12 +138,30 @@ textarea.form-control { resize: vertical; }
 .form-control:focus { outline: none; border-color: var(--accent); }
 select.form-control option { background: var(--bg); }
 /* MODAL */
+/* Coluna, e não linha, para caber o X logo acima do modal: `justify-content`
+   passa a ser o eixo vertical (modal colado embaixo, como antes) e
+   `align-items` o horizontal (centralizado, como antes). */
 .modal-overlay {
   display: none; position: fixed; inset: 0;
   background: rgba(0,0,0,.7); z-index: 200;
-  align-items: flex-end; justify-content: center;
+  flex-direction: column; justify-content: flex-end; align-items: center;
 }
 .modal-overlay.open { display: flex; }
+/* O X fica FORA do .modal de propósito: o conteúdo de quase todo modal é
+   substituído por innerHTML, que apagaria um botão colocado dentro. Aqui ele
+   sobrevive a qualquer re-render e nunca sai de vista quando o modal rola. */
+.modal-topo {
+  width: 100%; max-width: 520px;
+  display: flex; justify-content: flex-end;
+  padding: 0 8px 8px; flex: 0 0 auto;
+}
+.modal-fechar {
+  width: 40px; height: 40px; border-radius: 50%;
+  border: 1px solid var(--border); background: var(--surface); color: var(--text);
+  font-size: 1.3rem; line-height: 1; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+}
+.modal-fechar:hover, .modal-fechar:focus-visible { border-color: var(--accent); outline: none; }
 .modal {
   background: var(--surface); border-radius: 20px 20px 0 0;
   padding: 24px 20px 32px; width: 100%; max-width: 520px;
@@ -1068,6 +1086,33 @@ function closeModal(id) {
 }
 document.querySelectorAll('.modal-overlay').forEach(el => {
   el.addEventListener('click', e => { if (e.target === el) el.classList.remove('open'); });
+
+  // Um X por modal, montado aqui e não escrito nos 15 à mão: o conteúdo de
+  // quase todos é substituído por innerHTML, que apagaria o botão.
+  const topo = document.createElement('div');
+  topo.className = 'modal-topo';
+  const fechar = document.createElement('button');
+  fechar.type = 'button';
+  fechar.className = 'modal-fechar';
+  fechar.setAttribute('aria-label', 'Fechar');
+  fechar.textContent = '✕';
+  fechar.addEventListener('click', () => el.classList.remove('open'));
+  topo.appendChild(fechar);
+  // Antes do .modal: o X desenha acima da folha, no mesmo recuo da direita, e
+  // segue à vista mesmo quando o modal rola por dentro.
+  el.insertBefore(topo, el.firstElementChild);
+});
+
+// Esc fecha o modal que está por cima. Não ajuda no celular — que é onde o X
+// entra —, mas é o mesmo gesto do resto do sistema para quem usa teclado.
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  const abertos = [...document.querySelectorAll('.modal-overlay.open')];
+  if (!abertos.length) return;
+  // O de maior z-index é o que está na frente (a escolha de conjunto, 250,
+  // abre por cima do modal de jogos, 200).
+  abertos.sort((a, b) => Number(getComputedStyle(a).zIndex || 0) - Number(getComputedStyle(b).zIndex || 0));
+  abertos[abertos.length - 1].classList.remove('open');
 });
 
 // ============================================================
