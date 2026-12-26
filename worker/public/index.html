@@ -195,6 +195,24 @@ select.form-control option { background: var(--bg); }
   font-size: 0.8rem; cursor: pointer; transition: all .2s;
 }
 .tab-btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+/* BARRA DE FILTROS DOS BOLÕES (situação + loteria) */
+.filtros-boloes { margin-bottom: 14px; }
+.filtros-linha { display: flex; align-items: center; gap: 10px; }
+.filtros-linha .tabs { margin-bottom: 0; flex: 1 1 auto; min-width: 0; }
+.filtros-linha .btn { flex: 0 0 auto; }
+/* Rola na horizontal (dedo ou trackpad) sem a barra de rolagem por cima do filete */
+.filtros-boloes .tabs { scrollbar-width: none; -ms-overflow-style: none; padding-bottom: 0; }
+.filtros-boloes .tabs::-webkit-scrollbar { display: none; }
+.tabs-loterias { margin-bottom: 0; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
+/* Contador: mesmo rótulo, tom mais apagado */
+.tab-count { margin-left: 6px; opacity: .55; font-variant-numeric: tabular-nums; }
+.tab-btn.active .tab-count { opacity: .8; }
+/* Pastilha de loteria: inativa = texto claro legível sobre o fundo escuro,
+   com a cor oficial só na borda e no ponto (cores como o azul da Quina não
+   passam no contraste como cor de texto); ativa = fundo na cor + corTexto. */
+.tab-btn-loteria { color: var(--text); }
+.tab-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
+.tab-btn-loteria.active .tab-dot { background: currentColor; opacity: .55; }
 /* TOAST */
 .toast {
   position: fixed; top: 70px; left: 50%; transform: translateX(-50%) translateY(-20px);
@@ -286,14 +304,13 @@ select.form-control option { background: var(--bg); }
 
 <!-- ======= PAGE: BOLÕES ======= -->
 <div class="page" id="page-boloes">
-  <div style="display:flex;justify-content:flex-end;margin-bottom:10px">
-    <button class="btn btn-sm" style="background:var(--border);color:var(--text)" onclick="goPage('conjuntos')">🎲 Conjuntos</button>
-  </div>
-  <div class="tabs" id="boloes-tabs">
-    <button class="tab-btn active" onclick="filterBoloes('todos')">Todos</button>
-    <button class="tab-btn" onclick="filterBoloes('ABERTO')">Abertos</button>
-    <button class="tab-btn" onclick="filterBoloes('FECHADO')">Fechados</button>
-    <button class="tab-btn" onclick="filterBoloes('SORTEADO')">Sorteados</button>
+  <div class="filtros-boloes">
+    <div class="filtros-linha">
+      <!-- Pastilhas de situação e de loteria são montadas por renderFiltrosBoloes() -->
+      <div class="tabs" id="boloes-tabs" role="group" aria-label="Filtrar bolões por situação"></div>
+      <button class="btn btn-sm" style="background:var(--border);color:var(--text)" onclick="goPage('conjuntos')">🎲 Conjuntos</button>
+    </div>
+    <div class="tabs tabs-loterias" id="boloes-tabs-loteria" role="group" aria-label="Filtrar bolões por loteria"></div>
   </div>
   <div id="boloes-list"></div>
   <button class="fab" onclick="replicarOrigemId=null;openModal('modal-novo-bolao');prepararSeletorConjuntos('nb')">+</button>
@@ -929,6 +946,7 @@ Obs.2: Cotas adquiridas em outros bolões seguem divisão em duas etapas: primei
 let allClientes = [];
 let allBoloes   = [];
 let currentBolaoFilter = 'todos';
+let currentBolaoLoteriaFilter = 'todas'; // combina com currentBolaoFilter, não o substitui
 let replicarOrigemId = null; // bolão de origem quando o próximo "Criar Bolão" vem do fluxo Replicar
 let currentSaquesFilter = 'pendente';
 let currentBolaoParts = [];
@@ -1300,21 +1318,92 @@ async function loadBoloes() {
   renderBoloes();
 }
 
+// Situação e loteria são dois filtros que valem ao mesmo tempo.
+const SITUACOES_BOLAO = [
+  { valor: 'todos',    rotulo: 'Todos' },
+  { valor: 'ABERTO',   rotulo: 'Abertos' },
+  { valor: 'FECHADO',  rotulo: 'Fechados' },
+  { valor: 'SORTEADO', rotulo: 'Sorteados' },
+];
+
+function loteriaDoBolao(b) { return LOTERIAS_CORES[b.loteria] ? b.loteria : 'outro'; }
+function casaSituacao(b, status) { return status === 'todos' || b.status === status; }
+function casaLoteria(b, loteria) { return loteria === 'todas' || loteriaDoBolao(b) === loteria; }
+
+function boloesFiltrados() {
+  return allBoloes.filter(b => casaSituacao(b, currentBolaoFilter) && casaLoteria(b, currentBolaoLoteriaFilter));
+}
+
+// Só as loterias que têm bolão cadastrado, na ordem canônica de LOTERIAS_CORES.
+// A lista não encolhe quando muda a situação (as pastilhas sumindo embaixo do
+// dedo confundiria) — o que muda é o contador de cada uma.
+function loteriasComBolao() {
+  return Object.keys(LOTERIAS_CORES).filter(k => allBoloes.some(b => loteriaDoBolao(b) === k));
+}
+
+// O filtro é identificado por data-filtro, nunca pela posição na barra.
 function filterBoloes(status) {
   currentBolaoFilter = status;
-  document.querySelectorAll('#boloes-tabs .tab-btn').forEach((b,i) => {
-    b.classList.toggle('active', ['todos','ABERTO','FECHADO','SORTEADO'][i] === status);
-  });
   renderBoloes();
 }
 
+function filterBoloesLoteria(loteria) {
+  currentBolaoLoteriaFilter = loteria;
+  renderBoloes();
+}
+
+function renderFiltrosBoloes() {
+  const barraSituacao = document.getElementById('boloes-tabs');
+  const barraLoteria  = document.getElementById('boloes-tabs-loteria');
+  if (!barraSituacao || !barraLoteria) return;
+
+  // Contador de cada situação já respeita a loteria ativa, e vice-versa.
+  barraSituacao.innerHTML = SITUACOES_BOLAO.map(s => {
+    const n = allBoloes.filter(b => casaSituacao(b, s.valor) && casaLoteria(b, currentBolaoLoteriaFilter)).length;
+    const ativo = s.valor === currentBolaoFilter;
+    return `<button type="button" class="tab-btn${ativo ? ' active' : ''}" data-filtro="${escapeHtmlAdmin(s.valor)}"`
+      + ` aria-pressed="${ativo}" onclick="filterBoloes('${escapeHtmlAdmin(s.valor)}')">`
+      + `${escapeHtmlAdmin(s.rotulo)}<span class="tab-count">${n}</span></button>`;
+  }).join('');
+
+  const chaves = loteriasComBolao();
+  if (!chaves.length) { barraLoteria.innerHTML = ''; barraLoteria.style.display = 'none'; return; }
+  barraLoteria.style.display = '';
+  const itens = [{ chave: 'todas', nome: 'Todas', cor: null, corTexto: null }]
+    .concat(chaves.map(k => ({ chave: k, nome: LOTERIAS_CORES[k].nome, cor: LOTERIAS_CORES[k].cor, corTexto: LOTERIAS_CORES[k].corTexto })));
+  barraLoteria.innerHTML = itens.map(it => {
+    const n = allBoloes.filter(b => casaSituacao(b, currentBolaoFilter) && casaLoteria(b, it.chave)).length;
+    const ativo = it.chave === currentBolaoLoteriaFilter;
+    let estilo = '', ponto = '';
+    if (it.cor) {
+      estilo = ativo
+        ? `background:${it.cor};border-color:${it.cor};color:${it.corTexto}`
+        : `border-color:${it.cor}`;
+      ponto = ativo ? '<span class="tab-dot"></span>' : `<span class="tab-dot" style="background:${it.cor}"></span>`;
+    }
+    return `<button type="button" class="tab-btn tab-btn-loteria${ativo ? ' active' : ''}" data-filtro="${escapeHtmlAdmin(it.chave)}"`
+      + ` style="${estilo}" aria-pressed="${ativo}" onclick="filterBoloesLoteria('${escapeHtmlAdmin(it.chave)}')">`
+      + `${ponto}${escapeHtmlAdmin(it.nome)}<span class="tab-count">${n}</span></button>`;
+  }).join('');
+}
+
 function renderBoloes() {
-  const list = currentBolaoFilter === 'todos'
-    ? allBoloes
-    : allBoloes.filter(b => b.status === currentBolaoFilter);
+  renderFiltrosBoloes();
+  const list = boloesFiltrados();
   const container = document.getElementById('boloes-list');
   if (!list.length) {
-    container.innerHTML = '<div class="loading">Nenhum bolão encontrado.</div>';
+    const situacao = (SITUACOES_BOLAO.find(s => s.valor === currentBolaoFilter) || SITUACOES_BOLAO[0]).rotulo.toLowerCase();
+    const temFiltro = currentBolaoFilter !== 'todos' || currentBolaoLoteriaFilter !== 'todas';
+    let msg = 'Nenhum bolão encontrado.';
+    if (temFiltro && currentBolaoLoteriaFilter !== 'todas') {
+      const nome = (LOTERIAS_CORES[currentBolaoLoteriaFilter] || LOTERIAS_CORES['outro']).nome;
+      msg = currentBolaoFilter === 'todos'
+        ? `Nenhum bolão de ${nome}.`
+        : `Nenhum bolão de ${nome} entre os ${situacao}.`;
+    } else if (temFiltro) {
+      msg = `Nenhum bolão ${situacao === 'abertos' ? 'aberto' : situacao === 'fechados' ? 'fechado' : 'sorteado'}.`;
+    }
+    container.innerHTML = `<div class="loading">${escapeHtmlAdmin(msg)}</div>`;
     return;
   }
   container.innerHTML = list.map(b => {
