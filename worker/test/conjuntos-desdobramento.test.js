@@ -404,14 +404,38 @@ describe('nome automático, versão e unicidade', () => {
     expect(det.conjunto.nome).toBe('MS-DES_22x6x101_4em5_v1');
   });
 
-  // Editar não renumera: o v é do conjunto, não da edição. Só o resto do nome
-  // acompanha os números novos.
-  it('editar preserva o v, mesmo com outro conjunto criado depois', async () => {
-    const { conjunto: primeiro } = await (await conjuntos.criar(env, req(AUTO))).json();
+  // Editar não renumera: o v é do conjunto, não da edição, ENQUANTO ele segue
+  // sendo a mesma estratégia. Aqui a observação muda e o prefixo não: o v2 do
+  // segundo conjunto continua v2, mesmo havendo um v1 antes dele.
+  it('editar preserva o v quando a estrategia continua a mesma', async () => {
     await conjuntos.criar(env, req(AUTO));
+    const { conjunto: segundo } = await (await conjuntos.criar(env, req(AUTO))).json();
+    expect(segundo.nome).toBe('MS-DES_22x6x101_4em5_v2');
+    const put = await conjuntos.atualizar(
+      env, req({ ...AUTO, observacao: 'outra nota' }, { method: 'PUT' }), segundo.id);
+    expect((await put.json()).conjunto.nome).toBe('MS-DES_22x6x101_4em5_v2');
+  });
+
+  // O contrario: mudar os numeros muda a estrategia, e com ela a sequencia.
+  // Sem recalcular, este conjunto sairia como MS-DES_22x6x77_4em5_v2 — um v2
+  // numa sequencia onde nao existe v1, que e exatamente o tipo de numero sem
+  // sentido que este ajuste veio corrigir.
+  it('editar os numeros joga o conjunto na sequencia nova', async () => {
+    await conjuntos.criar(env, req(AUTO));
+    const { conjunto: segundo } = await (await conjuntos.criar(env, req(AUTO))).json();
+    expect(segundo.nome).toBe('MS-DES_22x6x101_4em5_v2');
     const corpoNovo = { ...AUTO, estrategia: { ...DESDOBRAMENTO, jogos_totais: 77 } };
-    const put = await conjuntos.atualizar(env, req(corpoNovo, { method: 'PUT' }), primeiro.id);
+    const put = await conjuntos.atualizar(env, req(corpoNovo, { method: 'PUT' }), segundo.id);
     expect((await put.json()).conjunto.nome).toBe('MS-DES_22x6x77_4em5_v1');
+  });
+
+  it('editar trocando o TIPO cai na sequencia do tipo novo', async () => {
+    for (let i = 0; i < 3; i++) await conjuntos.criar(env, req(AUTO));
+    const { conjunto } = await (await conjuntos.criar(env, req(AUTO))).json();
+    expect(conjunto.nome).toBe('MS-DES_22x6x101_4em5_v4');
+    const put = await conjuntos.atualizar(
+      env, req({ ...AUTO, estrategia: { tipo: 'TERCEIROS' } }, { method: 'PUT' }), conjunto.id);
+    expect((await put.json()).conjunto.nome).toBe('MS-TER_v1');
   });
 
   it('a atualização devolve o conjunto salvo, com o nome que valeu', async () => {
