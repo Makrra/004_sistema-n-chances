@@ -2,7 +2,10 @@ import { env } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import * as conjuntos from '../src/routes/conjuntos.js';
 import { ApiError } from '../src/lib/errors.js';
-import { nomeAutomaticoConjunto, proximaVersaoConjunto, versaoDoNome } from '../src/lib/estrategias.js';
+import {
+  nomeAutomaticoConjunto, prefixoAutomaticoConjunto, prefixoDoNome,
+  proximaVersaoConjunto, versaoDoNome,
+} from '../src/lib/estrategias.js';
 
 function req(body, { method = 'POST', url = 'http://t/api/conjuntos' } = {}) {
   return new Request(url, {
@@ -240,13 +243,51 @@ describe('versaoDoNome e proximaVersaoConjunto', () => {
     expect(versaoDoNome(null)).toBe(null);
   });
 
-  it('a proxima versao e o MAIOR v ja usado + 1, nao a quantidade de nomes', () => {
-    expect(proximaVersaoConjunto([])).toBe(1);
-    expect(proximaVersaoConjunto(['MS-SIM_v1', 'MS-DES_v2'])).toBe(3);
+  it('separa o prefixo do _v final', () => {
+    expect(prefixoDoNome('MS-DES_22x6x101_4em5_v7')).toBe('MS-DES_22x6x101_4em5');
+    expect(prefixoDoNome('MS-TER_v1')).toBe('MS-TER');
+    // Sufixo de colisao nao entra no prefixo: _v3-2 e a versao 3 do mesmo.
+    expect(prefixoDoNome('MS-SIM_v3-2')).toBe('MS-SIM');
+    expect(prefixoDoNome('MS-DESD-22-6-101-4em5')).toBe(null);
+    expect(prefixoDoNome('Meu conjunto')).toBe(null);
+    expect(prefixoDoNome(null)).toBe(null);
+  });
+
+  it('a proxima versao e o MAIOR v DAQUELE PREFIXO + 1, nao a quantidade de nomes', () => {
+    expect(proximaVersaoConjunto([], 'MS-SIM')).toBe(1);
+    expect(proximaVersaoConjunto(['MS-SIM_v1', 'MS-SIM_v2'], 'MS-SIM')).toBe(3);
     // O v2 foi apagado: a proxima ainda e 4, nunca volta para 3.
-    expect(proximaVersaoConjunto(['MS-SIM_v1', 'MS-DES_v3'])).toBe(4);
+    expect(proximaVersaoConjunto(['MS-SIM_v1', 'MS-SIM_v3'], 'MS-SIM')).toBe(4);
     // Nomes sem versao nao contam como versao, mas nao derrubam a conta.
-    expect(proximaVersaoConjunto(['Meu conjunto', 'MS-DESD-22-6-101', 'MS-SIM_v9'])).toBe(10);
+    expect(proximaVersaoConjunto(['Meu conjunto', 'MS-DESD-22-6-101', 'MS-SIM_v9'], 'MS-SIM')).toBe(10);
+  });
+
+  it('cada estrategia tem sua propria sequencia', () => {
+    const naMega = ['MS-DES_22x6x101_4em5_v1', 'MS-DES_22x6x101_4em5_v2', 'MS-SIM_v1'];
+    // O caso relatado: o primeiro TERCEIROS da loteria e _v1, e nao _v4 por
+    // haver tres conjuntos de outras estrategias na mesma loteria.
+    expect(proximaVersaoConjunto(naMega, 'MS-TER')).toBe(1);
+    // O desdobramento daquela configuracao segue a sequencia dele.
+    expect(proximaVersaoConjunto(naMega, 'MS-DES_22x6x101_4em5')).toBe(3);
+    // Outro desdobramento, com numeros diferentes, comeca do zero.
+    expect(proximaVersaoConjunto(naMega, 'MS-DES_30x6x200_5em6')).toBe(1);
+    expect(proximaVersaoConjunto(naMega, 'MS-SIM')).toBe(2);
+  });
+
+  it('o prefixo automatico e o nome sem o _v', () => {
+    const d = {
+      universo: 22, dezenasPorJogo: 6, jogosTotais: 101,
+      garanteAcertos: 4, acertosNecessarios: 5,
+    };
+    expect(prefixoAutomaticoConjunto('mega-sena', 'DESDOBRAMENTO', d)).toBe('MS-DES_22x6x101_4em5');
+    expect(prefixoAutomaticoConjunto('mega-sena', 'TERCEIROS')).toBe('MS-TER');
+    // E coerente com o nome montado: nome === prefixo + _v{n}, sempre.
+    for (const tipo of ['SIMPLES', 'DESDOBRAMENTO', 'TERCEIROS', 'FECHAMENTO', 'SURPRESINHA']) {
+      for (const v of [1, 7]) {
+        expect(nomeAutomaticoConjunto('mega-sena', tipo, d, v))
+          .toBe(`${prefixoAutomaticoConjunto('mega-sena', tipo, d)}_v${v}`);
+      }
+    }
   });
 });
 
@@ -283,10 +324,37 @@ describe('nome automático, versão e unicidade', () => {
     ]);
   });
 
-  it('o v conta todos os conjuntos da loteria, não só os da mesma estratégia', async () => {
+  // Este teste ja afirmou o contrario: o v contava a loteria inteira, e o
+  // primeiro conjunto de uma estrategia herdava o numero das outras
+  // (MS-TER_v6 sendo o primeiro TERCEIROS). Cada estrategia conta a sua.
+  it('o v conta so os conjuntos da MESMA estrategia', async () => {
     await conjuntos.criar(env, req({ ...AUTO, estrategia: { tipo: 'SIMPLES' } }));
     const { conjunto } = await (await conjuntos.criar(env, req(AUTO))).json();
-    expect(conjunto.nome).toBe('MS-DES_22x6x101_4em5_v2');
+    expect(conjunto.nome).toBe('MS-DES_22x6x101_4em5_v1');
+  });
+
+  it('o primeiro conjunto de um tipo novo e v1, mesmo com a loteria cheia', async () => {
+    for (let i = 0; i < 5; i++) await conjuntos.criar(env, req(AUTO));
+    const { conjunto } = await (await conjuntos.criar(env, req({
+      ...AUTO, estrategia: { tipo: 'TERCEIROS' },
+    }))).json();
+    expect(conjunto.nome).toBe('MS-TER_v1');
+  });
+
+  it('desdobramentos com numeros diferentes sao sequencias diferentes', async () => {
+    const { conjunto: a } = await (await conjuntos.criar(env, req(AUTO))).json();
+    const { conjunto: b } = await (await conjuntos.criar(env, req({
+      ...AUTO,
+      estrategia: {
+        ...DESDOBRAMENTO, universo: 30, jogos_totais: 200,
+        garante_acertos: 5, acertos_necessarios: 6,
+      },
+    }))).json();
+    expect(a.nome).toBe('MS-DES_22x6x101_4em5_v1');
+    expect(b.nome).toBe('MS-DES_30x6x200_5em6_v1');
+    // E o segundo da PRIMEIRA configuracao continua a sequencia dela.
+    const { conjunto: c } = await (await conjuntos.criar(env, req(AUTO))).json();
+    expect(c.nome).toBe('MS-DES_22x6x101_4em5_v2');
   });
 
   it('o v é por loteria', async () => {
@@ -336,14 +404,38 @@ describe('nome automático, versão e unicidade', () => {
     expect(det.conjunto.nome).toBe('MS-DES_22x6x101_4em5_v1');
   });
 
-  // Editar não renumera: o v é do conjunto, não da edição. Só o resto do nome
-  // acompanha os números novos.
-  it('editar preserva o v, mesmo com outro conjunto criado depois', async () => {
-    const { conjunto: primeiro } = await (await conjuntos.criar(env, req(AUTO))).json();
+  // Editar não renumera: o v é do conjunto, não da edição, ENQUANTO ele segue
+  // sendo a mesma estratégia. Aqui a observação muda e o prefixo não: o v2 do
+  // segundo conjunto continua v2, mesmo havendo um v1 antes dele.
+  it('editar preserva o v quando a estrategia continua a mesma', async () => {
     await conjuntos.criar(env, req(AUTO));
+    const { conjunto: segundo } = await (await conjuntos.criar(env, req(AUTO))).json();
+    expect(segundo.nome).toBe('MS-DES_22x6x101_4em5_v2');
+    const put = await conjuntos.atualizar(
+      env, req({ ...AUTO, observacao: 'outra nota' }, { method: 'PUT' }), segundo.id);
+    expect((await put.json()).conjunto.nome).toBe('MS-DES_22x6x101_4em5_v2');
+  });
+
+  // O contrario: mudar os numeros muda a estrategia, e com ela a sequencia.
+  // Sem recalcular, este conjunto sairia como MS-DES_22x6x77_4em5_v2 — um v2
+  // numa sequencia onde nao existe v1, que e exatamente o tipo de numero sem
+  // sentido que este ajuste veio corrigir.
+  it('editar os numeros joga o conjunto na sequencia nova', async () => {
+    await conjuntos.criar(env, req(AUTO));
+    const { conjunto: segundo } = await (await conjuntos.criar(env, req(AUTO))).json();
+    expect(segundo.nome).toBe('MS-DES_22x6x101_4em5_v2');
     const corpoNovo = { ...AUTO, estrategia: { ...DESDOBRAMENTO, jogos_totais: 77 } };
-    const put = await conjuntos.atualizar(env, req(corpoNovo, { method: 'PUT' }), primeiro.id);
+    const put = await conjuntos.atualizar(env, req(corpoNovo, { method: 'PUT' }), segundo.id);
     expect((await put.json()).conjunto.nome).toBe('MS-DES_22x6x77_4em5_v1');
+  });
+
+  it('editar trocando o TIPO cai na sequencia do tipo novo', async () => {
+    for (let i = 0; i < 3; i++) await conjuntos.criar(env, req(AUTO));
+    const { conjunto } = await (await conjuntos.criar(env, req(AUTO))).json();
+    expect(conjunto.nome).toBe('MS-DES_22x6x101_4em5_v4');
+    const put = await conjuntos.atualizar(
+      env, req({ ...AUTO, estrategia: { tipo: 'TERCEIROS' } }, { method: 'PUT' }), conjunto.id);
+    expect((await put.json()).conjunto.nome).toBe('MS-TER_v1');
   });
 
   it('a atualização devolve o conjunto salvo, com o nome que valeu', async () => {
