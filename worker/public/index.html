@@ -138,18 +138,51 @@ textarea.form-control { resize: vertical; }
 .form-control:focus { outline: none; border-color: var(--accent); }
 select.form-control option { background: var(--bg); }
 /* MODAL */
+/* Coluna, e não linha, para caber o X logo acima do modal: `justify-content`
+   passa a ser o eixo vertical (modal colado embaixo, como antes) e
+   `align-items` o horizontal (centralizado, como antes). */
 .modal-overlay {
   display: none; position: fixed; inset: 0;
   background: rgba(0,0,0,.7); z-index: 200;
-  align-items: flex-end; justify-content: center;
+  flex-direction: column; justify-content: flex-end; align-items: center;
 }
 .modal-overlay.open { display: flex; }
+/* O X fica FORA do .modal de propósito: o conteúdo de quase todo modal é
+   substituído por innerHTML, que apagaria um botão colocado dentro. Aqui ele
+   sobrevive a qualquer re-render e nunca sai de vista quando o modal rola. */
+.modal-topo {
+  width: 100%; max-width: 520px;
+  display: flex; justify-content: flex-end;
+  padding: 0 8px 8px; flex: 0 0 auto;
+}
+.modal-fechar {
+  width: 40px; height: 40px; border-radius: 50%;
+  border: 1px solid var(--border); background: var(--surface); color: var(--text);
+  font-size: 1.3rem; line-height: 1; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+}
+.modal-fechar:hover, .modal-fechar:focus-visible { border-color: var(--accent); outline: none; }
 .modal {
   background: var(--surface); border-radius: 20px 20px 0 0;
   padding: 24px 20px 32px; width: 100%; max-width: 520px;
   max-height: 90vh; overflow-y: auto;
 }
 .modal-title { font-size: 1.1rem; font-weight: 700; margin-bottom: 20px; }
+/* Escolher conjunto abre por cima do modal que o chamou (200) e abaixo do
+   toast (300), senão o aviso de limite ficaria escondido atrás dele. */
+#modal-escolher-conjunto { z-index: 250; }
+/* Uma linha por conjunto, alvo de toque inteiro e nome que quebra em vez de
+   truncar: nome de conjunto é longo de propósito (MS-DES_22x6x101_4em5_v1). */
+.conj-opcao {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  width: 100%; text-align: left; cursor: pointer;
+  background: var(--card); color: var(--text);
+  border: 1px solid var(--border); border-radius: 10px;
+  padding: 12px; margin-bottom: 6px; font-size: .85rem; font-family: inherit;
+}
+.conj-opcao:hover, .conj-opcao:focus-visible { border-color: var(--accent); outline: none; }
+.conj-opcao-nome { font-weight: 600; word-break: break-word; }
+.conj-opcao-meta { font-size: .72rem; color: var(--muted); white-space: nowrap; }
 /* LIST ITEMS */
 .list-item {
   display: flex; align-items: center; gap: 12px;
@@ -195,6 +228,59 @@ select.form-control option { background: var(--bg); }
   font-size: 0.8rem; cursor: pointer; transition: all .2s;
 }
 .tab-btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+/* BARRA DE FILTROS DOS BOLÕES (situação + loteria)
+   Dois menus suspensos e o botão Conjuntos numa única linha: a barra tem
+   altura fixa por mais loterias que venham a existir (as pastilhas antigas
+   quebravam em várias filas em telas estreitas). */
+.filtros-boloes { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; }
+.filtro-menu { position: relative; min-width: 0; }
+.filtro-trigger {
+  display: inline-flex; align-items: center; gap: 2px; max-width: 100%;
+  padding: 6px 12px; border-radius: 20px;
+  border: 1px solid var(--border); background: none; color: var(--text);
+  font-size: 0.8rem; font-family: inherit; cursor: pointer; transition: all .2s;
+}
+.filtro-trigger:hover { border-color: var(--accent); }
+/* Filtro ativo (diferente de "Todos"/"Todas") fica destacado para o usuário
+   perceber que a lista está filtrada mesmo com o menu fechado. */
+.filtro-trigger.ativo { background: var(--accent); border-color: var(--accent); color: #fff; }
+.filtro-rotulo { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.filtro-seta { font-size: .6rem; opacity: .7; flex-shrink: 0; margin-left: 4px; }
+.filtro-conjuntos { margin-left: auto; flex: 0 0 auto; }
+/* Contador: mesmo rótulo, tom mais apagado */
+.tab-count { margin-left: 6px; opacity: .55; font-variant-numeric: tabular-nums; }
+.filtro-trigger.ativo .tab-count { opacity: .8; }
+.tab-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; vertical-align: middle; flex-shrink: 0; }
+/* MENU SUSPENSO DOS FILTROS
+   z-index 150 fica acima do FAB (99) e da navegação inferior (100) e abaixo
+   dos modais (200). O menu flutua (position:absolute), então não empurra a
+   lista de bolões. O de loteria é ancorado à direita do próprio botão: em
+   375px um menu alinhado à esquerda passaria da borda da tela. */
+.filtro-pop {
+  position: absolute; top: calc(100% + 6px); left: 0;
+  min-width: 100%; width: max-content;
+  max-width: min(280px, calc(100vw - 32px));
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 12px; padding: 6px; z-index: 150;
+  box-shadow: 0 8px 24px rgba(0,0,0,.45);
+  max-height: 60vh; overflow-y: auto;
+}
+.filtro-pop-direita { left: auto; right: 0; }
+.filtro-opt {
+  display: flex; align-items: center; width: 100%; gap: 0;
+  padding: 8px 10px; border: none; background: none; color: var(--text);
+  font-size: .8rem; font-family: inherit; text-align: left; cursor: pointer;
+  border-radius: 8px; transition: background .2s;
+}
+.filtro-opt:hover, .filtro-opt:focus-visible { background: var(--card); outline: none; }
+.filtro-opt[aria-checked="true"] { background: var(--card); font-weight: 600; }
+.filtro-opt .tab-count { margin-left: auto; padding-left: 12px; }
+/* Telas estreitas: Conjuntos fica só com o ícone (tem aria-label) para os
+   três elementos caberem na linha sem corte nem sobreposição. */
+@media (max-width: 420px) {
+  .filtro-trigger { padding: 6px 10px; }
+  .filtro-conjuntos-txt { display: none; }
+}
 /* TOAST */
 .toast {
   position: fixed; top: 70px; left: 50%; transform: translateX(-50%) translateY(-20px);
@@ -286,14 +372,24 @@ select.form-control option { background: var(--bg); }
 
 <!-- ======= PAGE: BOLÕES ======= -->
 <div class="page" id="page-boloes">
-  <div style="display:flex;justify-content:flex-end;margin-bottom:10px">
-    <button class="btn btn-sm" style="background:var(--border);color:var(--text)" onclick="goPage('conjuntos')">🎲 Conjuntos</button>
-  </div>
-  <div class="tabs" id="boloes-tabs">
-    <button class="tab-btn active" onclick="filterBoloes('todos')">Todos</button>
-    <button class="tab-btn" onclick="filterBoloes('ABERTO')">Abertos</button>
-    <button class="tab-btn" onclick="filterBoloes('FECHADO')">Fechados</button>
-    <button class="tab-btn" onclick="filterBoloes('SORTEADO')">Sorteados</button>
+  <!-- Rótulos dos botões e opções dos menus são montados por renderFiltrosBoloes() -->
+  <div class="filtros-boloes">
+    <div class="filtro-menu" id="filtro-situacao-wrap">
+      <button type="button" class="filtro-trigger" id="filtro-situacao-btn"
+              aria-haspopup="menu" aria-expanded="false" aria-controls="filtro-situacao-menu"
+              onclick="toggleFiltroMenu('situacao')"></button>
+      <div class="filtro-pop" id="filtro-situacao-menu" role="menu"
+           aria-label="Filtrar bolões por situação" hidden></div>
+    </div>
+    <div class="filtro-menu" id="filtro-loteria-wrap">
+      <button type="button" class="filtro-trigger" id="filtro-loteria-btn"
+              aria-haspopup="menu" aria-expanded="false" aria-controls="filtro-loteria-menu"
+              onclick="toggleFiltroMenu('loteria')"></button>
+      <div class="filtro-pop filtro-pop-direita" id="filtro-loteria-menu" role="menu"
+           aria-label="Filtrar bolões por loteria" hidden></div>
+    </div>
+    <button class="btn btn-sm filtro-conjuntos" style="background:var(--border);color:var(--text)"
+            aria-label="Conjuntos" onclick="goPage('conjuntos')"><span aria-hidden="true">🎲</span><span class="filtro-conjuntos-txt"> Conjuntos</span></button>
   </div>
   <div id="boloes-list"></div>
   <button class="fab" onclick="replicarOrigemId=null;openModal('modal-novo-bolao');prepararSeletorConjuntos('nb')">+</button>
@@ -441,7 +537,7 @@ select.form-control option { background: var(--bg); }
       <textarea class="form-control" id="nb-jogos-descricao" rows="3" placeholder="Ex:&#10;10 jogos de 15 números&#10;3 jogos de 16 números"></textarea>
     </div>
     <div class="form-group">
-      <label class="form-label">Conjuntos de jogos (opcional — marque um ou mais)</label>
+      <label class="form-label">Conjuntos de jogos (opcional — busque e adicione um por vez)</label>
       <div id="nb-conjuntos"></div>
     </div>
     <div class="form-group">
@@ -472,6 +568,14 @@ select.form-control option { background: var(--bg); }
 <div class="modal-overlay" id="modal-conjunto">
   <div class="modal" id="modal-conjunto-content">
     <!-- preenchido dinamicamente por abrirFormConjunto() -->
+  </div>
+</div>
+
+<!-- Modal: escolher qual conjunto adicionar. Abre POR CIMA do modal de jogos ou
+     do de novo bolão (z-index maior), porque é de lá que ele é chamado. -->
+<div class="modal-overlay" id="modal-escolher-conjunto">
+  <div class="modal" id="modal-escolher-conjunto-content">
+    <!-- preenchido dinamicamente por abrirEscolhaConjunto() -->
   </div>
 </div>
 
@@ -929,6 +1033,7 @@ Obs.2: Cotas adquiridas em outros bolões seguem divisão em duas etapas: primei
 let allClientes = [];
 let allBoloes   = [];
 let currentBolaoFilter = 'todos';
+let currentBolaoLoteriaFilter = 'todas'; // combina com currentBolaoFilter, não o substitui
 let replicarOrigemId = null; // bolão de origem quando o próximo "Criar Bolão" vem do fluxo Replicar
 let currentSaquesFilter = 'pendente';
 let currentBolaoParts = [];
@@ -981,16 +1086,46 @@ function closeModal(id) {
 }
 document.querySelectorAll('.modal-overlay').forEach(el => {
   el.addEventListener('click', e => { if (e.target === el) el.classList.remove('open'); });
+
+  // Um X por modal, montado aqui e não escrito nos 15 à mão: o conteúdo de
+  // quase todos é substituído por innerHTML, que apagaria o botão.
+  const topo = document.createElement('div');
+  topo.className = 'modal-topo';
+  const fechar = document.createElement('button');
+  fechar.type = 'button';
+  fechar.className = 'modal-fechar';
+  fechar.setAttribute('aria-label', 'Fechar');
+  fechar.textContent = '✕';
+  fechar.addEventListener('click', () => el.classList.remove('open'));
+  topo.appendChild(fechar);
+  // Antes do .modal: o X desenha acima da folha, no mesmo recuo da direita, e
+  // segue à vista mesmo quando o modal rola por dentro.
+  el.insertBefore(topo, el.firstElementChild);
+});
+
+// Esc fecha o modal que está por cima. Não ajuda no celular — que é onde o X
+// entra —, mas é o mesmo gesto do resto do sistema para quem usa teclado.
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  const abertos = [...document.querySelectorAll('.modal-overlay.open')];
+  if (!abertos.length) return;
+  // O de maior z-index é o que está na frente (a escolha de conjunto, 250,
+  // abre por cima do modal de jogos, 200).
+  abertos.sort((a, b) => Number(getComputedStyle(a).zIndex || 0) - Number(getComputedStyle(b).zIndex || 0));
+  abertos[abertos.length - 1].classList.remove('open');
 });
 
 // ============================================================
 // TOAST
 // ============================================================
+let toastTimer = null;
 function toast(msg, error = false) {
+  // Sem isto, o timer do aviso anterior esconde este antes da hora.
+  clearTimeout(toastTimer);
   const t = document.getElementById('toast');
   t.textContent = msg;
   t.className = 'toast show' + (error ? ' error' : '');
-  setTimeout(() => t.classList.remove('show'), 3000);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 3000);
 }
 
 // ============================================================
@@ -1297,21 +1432,169 @@ async function loadBoloes() {
   renderBoloes();
 }
 
+// Situação e loteria são dois filtros que valem ao mesmo tempo.
+const SITUACOES_BOLAO = [
+  { valor: 'todos',    rotulo: 'Todos' },
+  { valor: 'ABERTO',   rotulo: 'Abertos' },
+  { valor: 'FECHADO',  rotulo: 'Fechados' },
+  { valor: 'SORTEADO', rotulo: 'Sorteados' },
+];
+
+function loteriaDoBolao(b) { return LOTERIAS_CORES[b.loteria] ? b.loteria : 'outro'; }
+function casaSituacao(b, status) { return status === 'todos' || b.status === status; }
+function casaLoteria(b, loteria) { return loteria === 'todas' || loteriaDoBolao(b) === loteria; }
+
+function boloesFiltrados() {
+  return allBoloes.filter(b => casaSituacao(b, currentBolaoFilter) && casaLoteria(b, currentBolaoLoteriaFilter));
+}
+
+// Só as loterias que têm bolão cadastrado, na ordem canônica de LOTERIAS_CORES.
+// A lista não encolhe quando muda a situação (as pastilhas sumindo embaixo do
+// dedo confundiria) — o que muda é o contador de cada uma.
+function loteriasComBolao() {
+  return Object.keys(LOTERIAS_CORES).filter(k => allBoloes.some(b => loteriaDoBolao(b) === k));
+}
+
+// ---- Menus suspensos dos filtros -----------------------------------------
+// Primeiro dropdown feito à mão neste arquivo (não havia padrão a seguir).
+// Regras: só um menu aberto por vez; fecha ao escolher, ao clicar fora e no
+// Esc; o foco volta para o botão que abriu.
+let filtroMenuAberto = null; // 'situacao' | 'loteria' | null
+
+function fecharFiltroMenus(devolverFoco) {
+  const qualEstava = filtroMenuAberto;
+  filtroMenuAberto = null;
+  for (const qual of ['situacao', 'loteria']) {
+    const pop = document.getElementById('filtro-' + qual + '-menu');
+    const btn = document.getElementById('filtro-' + qual + '-btn');
+    if (pop) pop.hidden = true;
+    if (btn) btn.setAttribute('aria-expanded', 'false');
+  }
+  if (devolverFoco && qualEstava) {
+    const btn = document.getElementById('filtro-' + qualEstava + '-btn');
+    if (btn) btn.focus();
+  }
+}
+
+function toggleFiltroMenu(qual) {
+  const jaEstavaAberto = filtroMenuAberto === qual;
+  fecharFiltroMenus(false); // abrir um fecha o outro
+  if (jaEstavaAberto) return;
+  const pop = document.getElementById('filtro-' + qual + '-menu');
+  const btn = document.getElementById('filtro-' + qual + '-btn');
+  if (!pop || !btn) return;
+  pop.hidden = false;
+  btn.setAttribute('aria-expanded', 'true');
+  filtroMenuAberto = qual;
+  const foco = pop.querySelector('[aria-checked="true"]') || pop.querySelector('button');
+  if (foco) foco.focus();
+}
+
+// Esc fecha devolvendo o foco; clique fora fecha sem mexer no foco.
+document.addEventListener('keydown', (e) => {
+  if (!filtroMenuAberto) return;
+  if (e.key === 'Escape') { e.stopPropagation(); fecharFiltroMenus(true); return; }
+  if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+  const pop = document.getElementById('filtro-' + filtroMenuAberto + '-menu');
+  if (!pop || !pop.contains(document.activeElement)) return;
+  e.preventDefault();
+  const opts = Array.from(pop.querySelectorAll('button'));
+  const i = opts.indexOf(document.activeElement);
+  const prox = e.key === 'ArrowDown' ? i + 1 : i - 1;
+  if (opts.length) opts[(prox + opts.length) % opts.length].focus();
+});
+document.addEventListener('click', (e) => {
+  if (!filtroMenuAberto) return;
+  if (e.target.closest && e.target.closest('.filtro-menu')) return;
+  fecharFiltroMenus(false);
+});
+
+// O filtro é identificado por data-filtro, nunca pela posição no menu.
+// Fecha antes de re-renderizar: renderFiltrosBoloes() reescreve as opções, e
+// o foco só sobrevive porque volta para o botão, que não é recriado.
 function filterBoloes(status) {
+  fecharFiltroMenus(true);
   currentBolaoFilter = status;
-  document.querySelectorAll('#boloes-tabs .tab-btn').forEach((b,i) => {
-    b.classList.toggle('active', ['todos','ABERTO','FECHADO','SORTEADO'][i] === status);
-  });
   renderBoloes();
 }
 
+function filterBoloesLoteria(loteria) {
+  fecharFiltroMenus(true);
+  currentBolaoLoteriaFilter = loteria;
+  renderBoloes();
+}
+
+function renderFiltrosBoloes() {
+  const btnSituacao = document.getElementById('filtro-situacao-btn');
+  const popSituacao = document.getElementById('filtro-situacao-menu');
+  const wrapLoteria = document.getElementById('filtro-loteria-wrap');
+  const btnLoteria  = document.getElementById('filtro-loteria-btn');
+  const popLoteria  = document.getElementById('filtro-loteria-menu');
+  if (!btnSituacao || !popSituacao || !btnLoteria || !popLoteria || !wrapLoteria) return;
+
+  // Contador de cada situação já respeita a loteria ativa, e vice-versa.
+  const contaSituacao = (valor) =>
+    allBoloes.filter(b => casaSituacao(b, valor) && casaLoteria(b, currentBolaoLoteriaFilter)).length;
+
+  const sAtiva = SITUACOES_BOLAO.find(s => s.valor === currentBolaoFilter) || SITUACOES_BOLAO[0];
+  btnSituacao.className = 'filtro-trigger' + (currentBolaoFilter !== 'todos' ? ' ativo' : '');
+  btnSituacao.innerHTML = `<span class="filtro-rotulo">${escapeHtmlAdmin(sAtiva.rotulo)}</span>`
+    + `<span class="tab-count">${contaSituacao(sAtiva.valor)}</span>`
+    + '<span class="filtro-seta" aria-hidden="true">▾</span>';
+  popSituacao.innerHTML = SITUACOES_BOLAO.map(s => {
+    const ativo = s.valor === currentBolaoFilter;
+    return `<button type="button" role="menuitemradio" class="filtro-opt" data-filtro="${escapeHtmlAdmin(s.valor)}"`
+      + ` aria-checked="${ativo}" onclick="filterBoloes('${escapeHtmlAdmin(s.valor)}')">`
+      + `<span class="filtro-rotulo">${escapeHtmlAdmin(s.rotulo)}</span>`
+      + `<span class="tab-count">${contaSituacao(s.valor)}</span></button>`;
+  }).join('');
+
+  // As loterias listadas são as que têm bolão cadastrado, contadas sobre
+  // todos os bolões: nenhuma some debaixo do dedo ao trocar a situação — a
+  // que não tem bolão na situação atual aparece com contador 0.
+  const chaves = loteriasComBolao();
+  if (!chaves.length) { popLoteria.innerHTML = ''; wrapLoteria.style.display = 'none'; return; }
+  wrapLoteria.style.display = '';
+  const itens = [{ chave: 'todas', nome: 'Todas', cor: null }]
+    .concat(chaves.map(k => ({ chave: k, nome: LOTERIAS_CORES[k].nome, cor: LOTERIAS_CORES[k].cor })));
+  const contaLoteria = (chave) =>
+    allBoloes.filter(b => casaSituacao(b, currentBolaoFilter) && casaLoteria(b, chave)).length;
+  const pontoDe = (cor) => cor ? `<span class="tab-dot" style="background:${cor}" aria-hidden="true"></span>` : '';
+
+  const itAtivo = itens.find(it => it.chave === currentBolaoLoteriaFilter) || itens[0];
+  btnLoteria.className = 'filtro-trigger';
+  btnLoteria.style.borderColor = itAtivo.cor || '';
+  btnLoteria.innerHTML = pontoDe(itAtivo.cor)
+    + `<span class="filtro-rotulo">${escapeHtmlAdmin(itAtivo.nome)}</span>`
+    + `<span class="tab-count">${contaLoteria(itAtivo.chave)}</span>`
+    + '<span class="filtro-seta" aria-hidden="true">▾</span>';
+  popLoteria.innerHTML = itens.map(it => {
+    const ativo = it.chave === currentBolaoLoteriaFilter;
+    return `<button type="button" role="menuitemradio" class="filtro-opt" data-filtro="${escapeHtmlAdmin(it.chave)}"`
+      + ` aria-checked="${ativo}" onclick="filterBoloesLoteria('${escapeHtmlAdmin(it.chave)}')">`
+      + pontoDe(it.cor)
+      + `<span class="filtro-rotulo">${escapeHtmlAdmin(it.nome)}</span>`
+      + `<span class="tab-count">${contaLoteria(it.chave)}</span></button>`;
+  }).join('');
+}
+
 function renderBoloes() {
-  const list = currentBolaoFilter === 'todos'
-    ? allBoloes
-    : allBoloes.filter(b => b.status === currentBolaoFilter);
+  renderFiltrosBoloes();
+  const list = boloesFiltrados();
   const container = document.getElementById('boloes-list');
   if (!list.length) {
-    container.innerHTML = '<div class="loading">Nenhum bolão encontrado.</div>';
+    const situacao = (SITUACOES_BOLAO.find(s => s.valor === currentBolaoFilter) || SITUACOES_BOLAO[0]).rotulo.toLowerCase();
+    const temFiltro = currentBolaoFilter !== 'todos' || currentBolaoLoteriaFilter !== 'todas';
+    let msg = 'Nenhum bolão encontrado.';
+    if (temFiltro && currentBolaoLoteriaFilter !== 'todas') {
+      const nome = (LOTERIAS_CORES[currentBolaoLoteriaFilter] || LOTERIAS_CORES['outro']).nome;
+      msg = currentBolaoFilter === 'todos'
+        ? `Nenhum bolão de ${nome}.`
+        : `Nenhum bolão de ${nome} entre os ${situacao}.`;
+    } else if (temFiltro) {
+      msg = `Nenhum bolão ${situacao === 'abertos' ? 'aberto' : situacao === 'fechados' ? 'fechado' : 'sorteado'}.`;
+    }
+    container.innerHTML = `<div class="loading">${escapeHtmlAdmin(msg)}</div>`;
     return;
   }
   container.innerHTML = list.map(b => {
@@ -1362,6 +1645,15 @@ async function criarBolao() {
   if (!concurso) { toast('Informe o número do concurso', true); return; }
   if (!data) { toast('Informe a data do sorteio', true); return; }
   if (cotasReservadas > cotas) { toast('Cotas reservadas não podem ser maiores que o nº de cotas', true); return; }
+
+  // Conjuntos conferidos ANTES de criar o bolão: cancelar o aviso não grava
+  // nada, nem o bolão.
+  const conjuntosEscolhidosNb = conjuntosEscolhidos('nb');
+  const erroComprovantes = erroComprovantesConjuntos(conjuntosEscolhidosNb);
+  if (erroComprovantes) { toast(erroComprovantes, true); return; }
+  const avisoConjuntos = avisoAplicarConjuntos(conjuntosEscolhidosNb, false);
+  if (avisoConjuntos && !confirm(avisoConjuntos)) return;
+
   const { data: novoBolao, error } = await api.post('/boloes', {
     loteria, tipo_sorteio: tipoSorteio,
     nome: tipoSorteio === 'especial' ? (nomeEspecial || null) : null,
@@ -1378,9 +1670,8 @@ async function criarBolao() {
   closeModal('modal-novo-bolao');
   if (replicarOrigemId) await copiarJogosEstrategia(replicarOrigemId, novoBolao.id);
   replicarOrigemId = null;
-  // Aplica depois da réplica: se houver conjunto marcado, ele substitui tudo.
-  const idsConjuntos = conjuntosEscolhidos('nb');
-  if (idsConjuntos.length) await aplicarConjuntosAoBolao(novoBolao.id, idsConjuntos);
+  // Aplica depois da réplica: se houver conjunto adicionado, ele substitui tudo.
+  if (conjuntosEscolhidosNb.length) await aplicarConjuntosAoBolao(novoBolao.id, conjuntosEscolhidosNb);
   loadBoloes();
   // limpar form
   ['nb-concurso','nb-data','nb-valor','nb-meia-cota','nb-custo','nb-premio-estimado','nb-premio-estimado-valor','nb-jogos-descricao','nb-obs','nb-nome-especial'].forEach(id => document.getElementById(id).value = '');
@@ -1398,15 +1689,24 @@ async function copiarJogosEstrategia(origemId, destinoId) {
     api.get(`/boloes/${origemId}/estrategia`),
     api.get(`/boloes/${origemId}/jogos`),
   ]);
+  const falhou = (parte, erro) => toast(`O bolão foi criado, mas ${parte} NÃO foi copiado do original: ${erro.message}`, true);
+
   const estrategia = estRes.data?.estrategia;
-  if (estrategia) {
-    await api.put(`/boloes/${destinoId}/estrategia`, {
+  if (estRes.error) falhou('o tipo de estratégia', estRes.error);
+  else if (estrategia) {
+    const { error } = await api.put(`/boloes/${destinoId}/estrategia`, {
       tipo: estrategia.tipo, dezenas_base: estrategia.dezenas_base, descricao: estrategia.descricao,
     });
+    if (error) falhou('o tipo de estratégia', error);
   }
+  if (jogosRes.error) { falhou('o conjunto de jogos', jogosRes.error); return; }
   const jogos = jogosRes.data?.jogos || [];
   if (jogos.length) {
-    await api.put(`/boloes/${destinoId}/jogos`, { jogos: jogos.map(j => j.dezenas) });
+    // Réplica é cópia fiel: repetidos que já estavam no original vão junto.
+    const { error } = await api.put(`/boloes/${destinoId}/jogos`, {
+      jogos: jogos.map(j => j.dezenas), duplicados: 'manter',
+    });
+    if (error) falhou('o conjunto de jogos', error);
   }
 }
 
@@ -1457,6 +1757,7 @@ async function abrirBolao(id) {
       <button class="btn btn-primary btn-sm" onclick="abrirAddPart('${b.id}')">+ Participante</button>
       <button class="btn btn-sm" style="background:var(--green);color:#fff" onclick="abrirJogos('${b.id}')">🎱 Jogos</button>
       ${b.status === 'ABERTO' ? `<button class="btn btn-sm" style="background:#25D366;color:#fff" onclick="abrirOfertas('${b.id}')">📣 Oferecer</button>` : ''}
+      ${b.codigo ? `<button class="btn btn-sm" style="background:#25D366;color:#063" onclick="compartilharLinkWhatsApp()">Link</button>` : ''}
       ${b.status === 'ABERTO' ? `<button class="btn btn-sm" style="background:var(--yellow);color:#000" onclick="confirmarFecharBolao('${b.id}')">Fechar Bolão</button>` : ''}
       ${b.status === 'FECHADO' ? `<button class="btn btn-sm" style="background:var(--green);color:#fff" onclick="marcarSorteado('${b.id}')">Marcar Sorteado</button>` : ''}
       <button class="btn btn-sm" style="background:var(--accent2);color:var(--info)" onclick="abrirEditarBolao('${b.id}')">Editar</button>
@@ -1476,6 +1777,20 @@ async function abrirBolao(id) {
     <div id="bolao-parts-list"></div>
   `;
   renderParticipantesLista('todos');
+}
+
+// Botão "Link" do card do bolão. Estava no modal 🎱 Jogos como "📲 Compartilhar
+// link no WhatsApp"; o dono do produto pediu que vivesse na tela do bolão, que
+// é de onde ele divulga. Lá ficaram o campo com o link e o "Copiar mensagem
+// para o grupo". Sem código não há página pública, então o botão nem aparece —
+// mesma condição do bloco de origem. O texto vai por encodeURIComponent, como
+// antes, e por isso o título do bolão não precisa de escape à parte.
+function compartilharLinkWhatsApp() {
+  const b = currentBolaoData;
+  if (!b || !b.codigo) return;
+  const linkPublico = `${location.origin}/jogos_e_resultado/${b.codigo}`;
+  const texto = `Confira os jogos do bolão ${tituloBolao(b)} (${b.codigo}): ${linkPublico}`;
+  window.open(`https://wa.me/?text=${encodeURIComponent(texto)}`, '_blank', 'noopener');
 }
 
 // ============================================================
@@ -1532,6 +1847,12 @@ async function abrirJogos(bolaoId) {
   const modal = document.getElementById('modal-jogos-content');
   modal.innerHTML = '<div class="loading"><div class="spinner"></div>Carregando...</div>';
   openModal('modal-jogos');
+  // Zerado JÁ, antes de qualquer await: enquanto o bolão carrega (e, se houver
+  // conjunto arquivado, enquanto `resolverConjuntosFaltantes` vai ao servidor),
+  // a lista ainda seria a do bolão aberto antes. Um clique em "Aplicar
+  // conjuntos" nesse intervalo gravaria os conjuntos do bolão anterior neste.
+  // Com a lista vazia, o botão só responde "adicione ao menos um conjunto".
+  conjuntosAdicionados.jg = [];
 
   const [bolaoRes, estRes, jogosRes, resRes] = await Promise.all([
     api.get(`/boloes/${bolaoId}`),
@@ -1542,8 +1863,17 @@ async function abrirJogos(bolaoId) {
   if (bolaoRes.error) { toast('Erro ao carregar bolão: ' + bolaoRes.error.message, true); closeModal('modal-jogos'); return; }
 
   const b = bolaoRes.data.bolao;
-  jgBolao = b;
-  const estrategia = estRes.data?.estrategia || null;
+  const estrategia = estRes.data?.estrategia;
+  // Comprovantes que "Salvar jogos" apagaria: as apostas registradas e, nos
+  // bolões antigos sem elas, o comprovante único gravado na estratégia.
+  jgBolao = {
+    ...b,
+    apostas: bolaoRes.data.apostas || [],
+    comprovanteLegado: !!(estrategia?.comprovante_numero || estrategia?.comprovante_data || estrategia?.comprovante_horario),
+    // Sem a leitura não dá para saber se há comprovante legado: na dúvida,
+    // pergunta antes de salvar.
+    comprovanteIncerto: !!estRes.error,
+  };
   const jogosExistentes = jogosRes.data?.jogos || [];
   const resultado = resRes.data?.resultado || null;
   jgFaixas = resultado?.premiacoes?.map(p => ({ ...p, valor_rateio: p.valor_rateio_centavos != null ? p.valor_rateio_centavos / 100 : null })) || [];
@@ -1568,41 +1898,6 @@ async function abrirJogos(bolaoId) {
       </div>
     </div>
 
-    <div class="section-title" style="font-size:.8rem;font-weight:700;color:var(--muted);margin-bottom:8px">ESTRATÉGIA</div>
-    <div class="form-group">
-      <label class="form-label">Tipo</label>
-      <select class="form-control" id="jg-estrategia-tipo">
-        <option value="SIMPLES" ${estrategia?.tipo === 'SIMPLES' || !estrategia ? 'selected' : ''}>Jogos avulsos (sem técnica)</option>
-        <option value="SURPRESINHA" ${estrategia?.tipo === 'SURPRESINHA' ? 'selected' : ''}>Surpresinha</option>
-        <option value="DESDOBRAMENTO" ${estrategia?.tipo === 'DESDOBRAMENTO' ? 'selected' : ''}>Desdobramento</option>
-        <option value="FECHAMENTO" ${estrategia?.tipo === 'FECHAMENTO' ? 'selected' : ''}>Fechamento</option>
-      </select>
-    </div>
-    <div class="form-group">
-      <label class="form-label">Dezenas base (opcional, separadas por espaço/vírgula)</label>
-      <input class="form-control" id="jg-dezenas-base" placeholder="Ex: 1 4 7 12 15 20" value="${(estrategia?.dezenas_base || []).join(' ')}">
-    </div>
-    <div class="form-group">
-      <label class="form-label">Descrição</label>
-      <input class="form-control" id="jg-estrategia-desc" placeholder="Ex: Fechamento 20 dezenas em 6" value="${estrategia?.descricao ? escapeHtmlAdmin(estrategia.descricao) : ''}">
-    </div>
-    <div class="form-group">
-      <label class="form-label">Nº do comprovante</label>
-      <input class="form-control" id="jg-comprovante-numero" placeholder="Ex: 1234567890" value="${estrategia?.comprovante_numero ? escapeHtmlAdmin(estrategia.comprovante_numero) : ''}">
-    </div>
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
-      <div class="form-group">
-        <label class="form-label">Data da aposta</label>
-        <input class="form-control" id="jg-comprovante-data" type="date" value="${estrategia?.comprovante_data || ''}">
-      </div>
-      <div class="form-group">
-        <label class="form-label">Horário da aposta</label>
-        <input class="form-control" id="jg-comprovante-horario" type="time" value="${estrategia?.comprovante_horario || ''}">
-      </div>
-    </div>
-    <button class="btn btn-sm" style="background:var(--accent2);color:var(--info);margin-bottom:16px" onclick="salvarEstrategia()">Salvar estratégia</button>
-
-    <div class="divider"></div>
     <div class="section-title" style="font-size:.8rem;font-weight:700;color:var(--muted);margin:12px 0 8px">JOGOS (${r.dezenasMin != null ? `${r.dezenasMin}-${r.dezenasMax} dezenas, ${r.faixaMin}-${r.faixaMax}` : 'sem validação automática'})</div>
     <div class="form-group">
       <label class="form-label">Cole um jogo por linha</label>
@@ -1612,9 +1907,18 @@ async function abrirJogos(bolaoId) {
     <div style="display:flex;gap:6px;margin-bottom:16px;flex-wrap:wrap">
       <button class="btn btn-sm" style="background:var(--green);color:#fff" onclick="salvarJogos()">Salvar jogos</button>
       <button class="btn btn-sm" style="background:var(--accent2);color:var(--info)" onclick="copiarJogos()">Copiar jogos</button>
-      <button class="btn btn-sm" style="background:var(--accent2);color:var(--info)" onclick="inserirDeConjunto('${b.id}')">🎲 Inserir de um conjunto</button>
       <button class="btn btn-sm" style="background:var(--accent2);color:var(--info)" onclick="salvarJogosComoConjunto()">💾 Salvar como conjunto</button>
     </div>
+
+    <div class="divider"></div>
+    <div class="section-title" style="font-size:.8rem;font-weight:700;color:var(--muted);margin:12px 0 8px">🎲 CONJUNTOS APLICADOS E COMPROVANTES</div>
+    <div style="font-size:.75rem;color:var(--muted);margin-bottom:8px">
+      <b>Salvar comprovante</b> corrige só aquela aposta.
+      <b>Aplicar conjuntos</b> substitui todos os jogos e comprovantes do bolão.
+    </div>
+    <div id="jg-conjuntos"></div>
+    <button class="btn btn-sm" style="background:var(--green);color:#fff;margin:10px 0 16px"
+            onclick="aplicarConjuntosDoModalJogos('${b.id}')">🎲 Aplicar conjuntos</button>
 
     <div class="divider"></div>
     <div class="section-title" style="font-size:.8rem;font-weight:700;color:var(--muted);margin:12px 0 8px">RESULTADO DO SORTEIO</div>
@@ -1637,15 +1941,58 @@ async function abrirJogos(bolaoId) {
       <label class="form-label">Link público</label>
       <input class="form-control" readonly value="${linkPublico}" onclick="this.select()">
     </div>
-    <button class="btn btn-sm btn-block" style="background:var(--accent2);color:var(--info);margin-bottom:10px" onclick="copiarTextoCompartilhamento()">📋 Copiar mensagem para o grupo</button>
-    <a href="https://wa.me/?text=${encodeURIComponent('Confira os jogos do bolão ' + tituloBolao(b) + ' (' + b.codigo + '): ' + linkPublico)}" target="_blank" rel="noopener">
-      <button class="btn btn-sm btn-block" style="background:#25D366;color:#063;margin-bottom:10px">📲 Compartilhar link no WhatsApp</button>
-    </a>` : `<div style="font-size:.75rem;color:var(--muted);margin-bottom:10px">Este bolão ainda não tem código — link público fica disponível após ter um.</div>`}
+    <button class="btn btn-sm btn-block" style="background:var(--accent2);color:var(--info);margin-bottom:10px" onclick="copiarTextoCompartilhamento()">📋 Copiar mensagem para o grupo</button>` : `<div style="font-size:.75rem;color:var(--muted);margin-bottom:10px">Este bolão ainda não tem código — link público fica disponível após ter um.</div>`}
 
     <button class="btn btn-block" style="background:var(--border);color:var(--muted)" onclick="closeModal('modal-jogos')">Fechar</button>
   `;
   renderJogosPreview();
   renderFaixas();
+  // Abrir o modal NÃO grava nada: o seletor só mostra o que já está no bolão. A
+  // gravação acontece exclusivamente no botão "Aplicar conjuntos".
+  const aplicados = conjuntosAplicadosDoBolao(jgBolao);
+  await resolverConjuntosFaltantes(aplicados);
+  await prepararSeletorConjuntos('jg', aplicados);
+}
+
+// As apostas que a página pública realmente mostra. Todo conjunto aplicado vira
+// uma linha em `bolao_apostas`, inclusive sem comprovante nenhum — essa linha
+// serve para restaurar a lista de conjuntos aplicados nesta tela, e não aparece
+// para o público. Contar apostas cruas faria o aviso prometer comprovantes que
+// o visitante não vê.
+function apostasComProva(apostas) {
+  return (apostas || []).filter(a =>
+    a.comprovante_numero || a.comprovante_data || a.comprovante_horario);
+}
+
+// Reconstrói a lista de conjuntos aplicados a partir das apostas gravadas, para
+// que reabrir o bolão mostre os comprovantes prontos para corrigir.
+//
+// `POST /boloes/:id/jogos/conjuntos` grava UMA aposta por conjunto aplicado,
+// com ou sem comprovante, na ordem da lista, com o `conjunto_id` de origem.
+// Então um item por aposta devolve exatamente a lista aplicada — sem agrupar
+// apostas de mesmo `conjunto_id`, porque o mesmo conjunto pode ter sido
+// aplicado duas vezes (duas apostas das mesmas dezenas) e cada uma tem o seu
+// comprovante. Conjunto sem comprovante volta aqui também, de propósito: sem
+// isso ele sumia da lista e os jogos dele eram apagados na aplicação seguinte.
+//
+// Uma lacuna conhecida, por não existir o que ler:
+//  - aposta com `conjunto_id` nulo é de jogos manuais ou de bolão antigo: fica
+//    de fora da lista e NÃO é transformada em conjunto. Ela segue intacta até
+//    que o organizador aplique conjuntos de propósito — que é o que o aviso de
+//    `avisoAplicarConjuntos` conta antes de gravar.
+function conjuntosAplicadosDoBolao(bolao) {
+  return (bolao?.apostas || [])
+    .filter(a => a.conjunto_id)
+    .map(a => ({
+      id: a.conjunto_id,
+      // `ordem` marca a aposta JÁ GRAVADA: é a chave do PATCH que corrige só o
+      // comprovante. Item sem `ordem` é conjunto recém-adicionado na tela, que
+      // ainda não existe no banco — para ele só existe "Aplicar conjuntos".
+      ordem: a.ordem,
+      comprovante_numero: a.comprovante_numero || '',
+      comprovante_data: a.comprovante_data || '',
+      comprovante_horario: a.comprovante_horario || '',
+    }));
 }
 
 function escapeHtmlAdmin(s) {
@@ -1663,54 +2010,108 @@ function renderJogosPreview() {
   if (!textarea || !preview || !jgBolao) return;
   const linhas = textarea.value.split('\n');
   let html = '';
+  const jogos = [];
+  const numerosLinha = []; // linha do textarea de onde veio cada item de `jogos`
   linhas.forEach((linha, i) => {
     const dezenas = parseLinhaJogoAdmin(linha);
     if (dezenas == null) return; // linha em branco, ignora
     const { valido, erro } = validarJogoAdmin(jgBolao.loteria, dezenas);
     if (!valido) {
       html += `<div style="font-size:.75rem;color:var(--red);margin-bottom:6px">Linha ${i+1}: ${erro}</div>`;
+    } else {
+      jogos.push(dezenas);
+      numerosLinha.push(i + 1);
     }
   });
+  const repetidos = agruparRepetidos(jogos, numerosLinha);
+  if (repetidos.length) {
+    html += `<div style="font-size:.75rem;color:var(--yellow);margin-bottom:6px">${repetidos.length} jogo(s) repetido(s): ${repetidos.map(juntarLinhas).join('; ')}</div>`;
+  }
   preview.innerHTML = html;
 }
 
-async function salvarEstrategia() {
-  const tipo = document.getElementById('jg-estrategia-tipo').value;
-  const dezenasBaseRaw = document.getElementById('jg-dezenas-base').value.trim();
-  const dezenas_base = dezenasBaseRaw ? dezenasBaseRaw.split(/[\s,;]+/).filter(Boolean).map(Number) : null;
-  const descricao = document.getElementById('jg-estrategia-desc').value.trim() || null;
-  const comprovante_numero = document.getElementById('jg-comprovante-numero').value.trim() || null;
-  const comprovante_horario = document.getElementById('jg-comprovante-horario').value || null;
-  const comprovante_data = document.getElementById('jg-comprovante-data').value || null;
-  const { error } = await api.put(`/boloes/${jgBolao.id}/estrategia`, { tipo, dezenas_base, descricao, comprovante_numero, comprovante_horario, comprovante_data });
-  if (error) { toast('Erro: ' + error.message, true); return; }
-  toast('Estratégia salva!');
-}
-
 // Lê e valida o textarea de jogos, já com as dezenas de cada jogo em ordem
-// crescente (mesma ordem usada no preview e no salvamento). Retorna null (e
-// já mostra o toast do erro) se alguma linha não passar na validação.
+// crescente (mesma ordem usada no preview e no salvamento). `numerosLinha` diz
+// de que linha do textarea veio cada jogo (as em branco ficam de fora).
+// Retorna null (e já mostra o toast do erro) se alguma linha não passar na
+// validação.
 function extrairJogosValidos() {
   const textarea = document.getElementById('jg-jogos-textarea');
   const linhas = textarea.value.split('\n');
   const jogos = [];
+  const numerosLinha = [];
   for (let i = 0; i < linhas.length; i++) {
     const dezenas = parseLinhaJogoAdmin(linhas[i]);
     if (dezenas == null) continue;
     const { valido, erro } = validarJogoAdmin(jgBolao.loteria, dezenas);
     if (!valido) { toast(`Linha ${i+1}: ${erro}`, true); return null; }
     jogos.push(dezenas.slice().sort((a, b) => a - b));
+    numerosLinha.push(i + 1);
   }
   if (!jogos.length) { toast('Cole ao menos um jogo válido.', true); return null; }
-  return jogos;
+  return { jogos, numerosLinha };
 }
 
 async function salvarJogos() {
-  const jogosParaSalvar = extrairJogosValidos();
-  if (!jogosParaSalvar) return;
-  const { error } = await api.put(`/boloes/${jgBolao.id}/jogos`, { jogos: jogosParaSalvar });
-  if (error) { toast('Erro: ' + error.message, true); return; }
-  toast(`${jogosParaSalvar.length} jogo(s) salvo(s)!`);
+  const lidos = extrairJogosValidos();
+  if (!lidos) return;
+  const bolao = jgBolao;
+
+  const comprovantes = apostasComProva(bolao.apostas).length || (bolao.comprovanteLegado ? 1 : 0);
+  // "Salvar jogos" roda um DELETE FROM bolao_apostas: além dos comprovantes,
+  // perde-se o VÍNCULO com os conjuntos aplicados — a lista de conjuntos deste
+  // bolão some, e não há como restaurá-la (é ela que se reconstrói a partir
+  // destas linhas). Com todas as apostas sem comprovante, o aviso era `null` e
+  // a lista sumia em silêncio; por isso o vínculo entra na conta aqui.
+  const vinculos = (bolao.apostas || []).filter(a => a.conjunto_id).length;
+  const partesAviso = [];
+  if (comprovantes) {
+    partesAviso.push(`Este bolão tem ${comprovantes} comprovante(s) de aposta` +
+      (apostasComProva(bolao.apostas).length ? ', vindos dos conjuntos aplicados' : '') + '. ' +
+      'Salvar os jogos digitados remove esses comprovantes da página pública.');
+  } else if (bolao.comprovanteIncerto) {
+    partesAviso.push('Não foi possível verificar se este bolão tem comprovante de aposta. ' +
+      'Se tiver, salvar os jogos digitados o remove da página pública.');
+  }
+  if (vinculos) {
+    partesAviso.push(`Salvar também apaga as ${vinculos} aposta(s) registrada(s) deste bolão: ` +
+      'a lista de conjuntos aplicados acima fica vazia e não há como restaurá-la. ' +
+      'Para corrigir só um comprovante, use "Salvar comprovante" na aposta.');
+  }
+  const aviso = partesAviso.length ? partesAviso.join('\n\n') + '\n\nContinuar?' : null;
+  if (aviso && !confirm(aviso)) return;
+
+  const corpo = { jogos: lidos.jogos };
+  const res = await enviarConjunto(
+    c => api.put(`/boloes/${bolao.id}/jogos`, c), corpo, lidos.numerosLinha);
+  if (!res) return;
+  if (res.error) { toast('Erro: ' + res.error.message, true); return; }
+  bolao.apostas = [];
+  bolao.comprovanteLegado = false;
+  bolao.comprovanteIncerto = false;
+  toast(`${res.data.total} jogo(s) salvo(s)!`);
+
+  // As apostas acabaram de ser apagadas no servidor: o bloco de conjuntos
+  // aplicados precisa refletir isso, senão continua exibindo comprovantes que
+  // não existem mais (e o que for digitado neles não corresponde a nada). Volta
+  // ao estado real do bolão — agora sem nenhum conjunto aplicado.
+  //
+  // `prepararSeletorConjuntos`, e não `atualizarSeletorConjuntos`: "Salvar como
+  // conjunto" zera `conjuntosCache`, e sem recarregá-lo o bloco diria "Nenhum
+  // conjunto salvo para essa loteria." — falso, e sem busca nem botão Adicionar
+  // até reabrir o modal. O toast de sucesso já saiu acima, e nada depois disto
+  // depende da ordem, então o await não embaralha a tela.
+  await prepararSeletorConjuntos('jg', conjuntosAplicadosDoBolao(bolao));
+
+  // Tirou repetidos: o campo passa a mostrar o que de fato ficou gravado.
+  if (corpo.duplicados === 'remover') {
+    const { data } = await api.get(`/boloes/${bolao.id}/jogos`);
+    const textarea = document.getElementById('jg-jogos-textarea');
+    if (data && textarea) {
+      textarea.value = data.jogos.map(j => j.dezenas.map(d => String(d).padStart(2,'0')).join(' ')).join('\n');
+      renderJogosPreview();
+    }
+  }
 }
 
 // Copia os jogos no formato "10,15,53,55,35,06", (dezenas com 2 algarismos,
@@ -1729,8 +2130,9 @@ async function copiarTextoCompartilhamento() {
 }
 
 async function copiarJogos() {
-  const jogos = extrairJogosValidos();
-  if (!jogos) return;
+  const lidos = extrairJogosValidos();
+  if (!lidos) return;
+  const { jogos } = lidos;
   const texto = jogos
     .map(dezenas => `"${dezenas.map(d => String(d).padStart(2, '0')).join(',')}",`)
     .join('\n');
@@ -1994,7 +2396,7 @@ function replicarBolao(id) {
   replicarOrigemId = id;
   openModal('modal-novo-bolao');
   prepararSeletorConjuntos('nb');
-  toast('Dados carregados — ajuste o que precisar. Se marcar um conjunto, ele substitui os jogos replicados.');
+  toast('Dados carregados — ajuste o que precisar. Se adicionar conjuntos, eles substituem os jogos replicados.');
 }
 
 async function salvarEdicaoBolao() {
@@ -2986,22 +3388,54 @@ async function solicitarSaque() {
 // deve ser um recorte, não uma arqueologia.
 // ============================================================
 
-// Rótulos dos tipos de estratégia — os mesmos textos do <select> do modal
-// 🎱 Jogos, para o organizador ler a mesma coisa nos dois lugares.
+// Rótulos dos tipos de estratégia, usados na lista e no formulário de
+// conjuntos. TERCEIROS é o tipo sem dezenas-base.
 const ESTRATEGIA_LABEL = {
   SIMPLES: 'Jogos avulsos (sem técnica)',
   SURPRESINHA: 'Surpresinha',
   DESDOBRAMENTO: 'Desdobramento',
   FECHAMENTO: 'Fechamento',
+  TERCEIROS: 'Bolão de terceiros',
 };
 
 // Conjuntos como vieram de GET /api/conjuntos (sem a lista de jogos).
 let conjuntosCache = [];
 
+// Só os arquivados, buscados sob demanda: eles ficam fora de `conjuntosCache` (a
+// tela 🎲 Conjuntos mostra essa lista inteira), mas um bolão pode ter aposta de
+// um conjunto arquivado depois — e `lerConjuntos` no servidor não filtra
+// `arquivado_em`, então ele continua aplicável. Sem isto a linha restaurada
+// diria "(conjunto removido)" para algo que existe e funciona.
+let conjuntosArquivadosCache = [];
+
+function conjuntoPorId(id) {
+  return conjuntosCache.find(c => c.id === id)
+    || conjuntosArquivadosCache.find(c => c.id === id)
+    || null;
+}
+
+// Uma requisição só, e apenas quando algum item da lista não é resolvido pelo
+// cache normal — o caso raro do conjunto arquivado depois de aplicado.
+async function resolverConjuntosFaltantes(itens) {
+  if (!conjuntosCache.length) await carregarConjuntos();
+  if (!itens.some(item => !conjuntoPorId(item.id))) return;
+  const res = await api.get('/conjuntos?incluir_arquivados=1');
+  // Falhou: a tela se vira com "(conjunto não encontrado)", que é o que ela sabe.
+  if (res.error) return;
+  conjuntosArquivadosCache = (res.data?.conjuntos || []).filter(c => c.arquivado_em);
+}
+
+// Pede a lista COM os arquivados e separa: `conjuntosCache` segue só com os
+// ativos (é ele que a tela 🎲 Conjuntos desenha inteiro), e os arquivados vão
+// para `conjuntosArquivadosCache`. Eles entram aqui porque a prévia do nome
+// automático precisa do maior `_v{n}` da loteria, e o servidor conta os
+// arquivados: sem isso a tela prometeria um número menor do que o gravado.
 async function carregarConjuntos() {
-  const res = await api.get('/conjuntos');
+  const res = await api.get('/conjuntos?incluir_arquivados=1');
   if (res.error) { toast('Erro ao carregar conjuntos: ' + res.error.message, true); return; }
-  conjuntosCache = res.data?.conjuntos || [];
+  const todos = res.data?.conjuntos || [];
+  conjuntosCache = todos.filter(c => !c.arquivado_em);
+  conjuntosArquivadosCache = todos.filter(c => c.arquivado_em);
   desenharConjuntos();
 }
 
@@ -3029,6 +3463,12 @@ function desenharConjuntos() {
             <div class="card-title">${escapeHtmlAdmin(c.nome)}</div>
             <div class="card-sub">${c.total_jogos} jogo(s) · ${escapeHtmlAdmin(ESTRATEGIA_LABEL[tipo] || tipo || '')}</div>
             ${c.estrategia?.descricao ? `<div class="card-sub">${escapeHtmlAdmin(c.estrategia.descricao)}</div>` : ''}
+            ${(() => {
+              // Desdobramento não tem descrição livre: a frase da promessa é o
+              // que diz ao organizador o que este conjunto faz.
+              const frase = tipo === 'DESDOBRAMENTO' ? fraseDesdobramentoConjunto(loteria, c.estrategia) : '';
+              return frase ? `<div class="card-sub">${escapeHtmlAdmin(frase)}</div>` : '';
+            })()}
             <div style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap">
               <button class="btn btn-sm" style="background:var(--border);color:var(--text)" onclick="abrirFormConjunto('${idAttr}')">✏️ Editar</button>
               <button class="btn btn-sm" style="background:var(--border);color:var(--text)" onclick="duplicarConjunto('${idAttr}')">📋 Duplicar</button>
@@ -3041,28 +3481,39 @@ function desenharConjuntos() {
   }).join('');
 }
 
-async function abrirFormConjunto(id = null) {
+// Com `duplicar`, o formulário abre preenchido a partir do conjunto `id`, mas
+// como um conjunto novo: nada é gravado até o organizador salvar. Serve para
+// criar uma variação dos jogos do original.
+async function abrirFormConjunto(id = null, duplicar = false) {
   let conjunto = null;
   if (id) {
     const res = await api.get(`/conjuntos/${id}`);
     if (res.error) { toast('Erro ao carregar conjunto: ' + res.error.message, true); return; }
     conjunto = res.data.conjunto;
   }
+  const editando = conjunto && !duplicar;
+  const nome = conjunto ? conjunto.nome + (duplicar ? ' (cópia)' : '') : '';
   // Mesmo formato do textarea do modal 🎱 Jogos (dezenas com dois dígitos):
   // é o mesmo organizador fazendo a mesma coisa nos dois lugares.
   const jogosTexto = (conjunto?.jogos || [])
     .map(j => j.dezenas.map(d => String(d).padStart(2, '0')).join(' ')).join('\n');
 
   document.getElementById('modal-conjunto-content').innerHTML = `
-    <div class="modal-title">${conjunto ? 'Editar conjunto' : 'Novo conjunto'}</div>
-    <input type="hidden" id="cj-id" value="${escapeHtmlAdmin(conjunto?.id || '')}">
+    <div class="modal-title">${editando ? 'Editar conjunto' : duplicar ? 'Duplicar conjunto' : 'Novo conjunto'}</div>
+    <input type="hidden" id="cj-id" value="${escapeHtmlAdmin(editando ? conjunto.id : '')}">
     <div class="form-group">
       <label class="form-label">Nome</label>
-      <input class="form-control" id="cj-nome" placeholder="Ex: Fechamento 20 em 6" value="${conjunto ? escapeHtmlAdmin(conjunto.nome) : ''}">
+      <label style="display:flex;gap:6px;align-items:center;font-size:.72rem;color:var(--muted);margin-bottom:6px">
+        <input type="checkbox" id="cj-nome-auto" ${conjunto ? '' : 'checked'} onchange="atualizarNomeAutomaticoConjunto()">
+        Nome automático (loteria + estratégia)
+      </label>
+      <input class="form-control" id="cj-nome" placeholder="Ex: Fechamento 20 em 6" value="${escapeHtmlAdmin(nome)}"
+             oninput="desligarNomeAutomaticoConjunto()">
+      <div class="card-sub" id="cj-nome-previa"></div>
     </div>
     <div class="form-group">
       <label class="form-label">Loteria</label>
-      <select class="form-control" id="cj-loteria" onchange="revalidarJogosConjunto()">
+      <select class="form-control" id="cj-loteria" onchange="revalidarJogosConjunto();atualizarNomeAutomaticoConjunto()">
         ${Object.keys(LOTERIA_LABEL).map(k => `
           <option value="${k}" ${conjunto?.loteria === k ? 'selected' : ''}>${LOTERIA_LABEL[k]}</option>
         `).join('')}
@@ -3070,19 +3521,32 @@ async function abrirFormConjunto(id = null) {
     </div>
     <div class="form-group">
       <label class="form-label">Estratégia</label>
-      <select class="form-control" id="cj-estrategia-tipo">
+      <select class="form-control" id="cj-estrategia-tipo" onchange="alternarCamposEstrategiaConjunto()">
         ${Object.entries(ESTRATEGIA_LABEL).map(([k, label]) => `
           <option value="${k}" ${(conjunto?.estrategia?.tipo || 'SIMPLES') === k ? 'selected' : ''}>${label}</option>
         `).join('')}
       </select>
     </div>
-    <div class="form-group">
+    <div class="form-group" id="cj-dezenas-base-grupo">
       <label class="form-label">Dezenas-base (opcional)</label>
       <input class="form-control" id="cj-dezenas-base" placeholder="Ex: 1 4 7 12 15 20" value="${escapeHtmlAdmin((conjunto?.estrategia?.dezenas_base || []).join(' '))}">
     </div>
-    <div class="form-group">
+    <div class="form-group" id="cj-estrategia-desc-grupo">
       <label class="form-label">Descrição da estratégia (opcional)</label>
       <input class="form-control" id="cj-estrategia-desc" placeholder="Ex: Fechamento 20 dezenas em 6" value="${conjunto?.estrategia?.descricao ? escapeHtmlAdmin(conjunto.estrategia.descricao) : ''}">
+    </div>
+    <div id="cj-desdobramento-grupo">
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px">
+        ${campoNumeroConjunto('cj-universo', 'Universo de números', conjunto?.estrategia?.universo, 'Ex: 22')}
+        ${campoNumeroConjunto('cj-dezenas-por-jogo', 'Dezenas por jogo', conjunto?.estrategia?.dezenas_por_jogo, 'Ex: 6')}
+        ${campoNumeroConjunto('cj-jogos-totais', 'Jogos totais', conjunto?.estrategia?.jogos_totais, 'Ex: 101')}
+      </div>
+      <div class="form-label" style="margin:6px 0">Promessa (opcional)</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
+        ${campoNumeroConjunto('cj-garante-acertos', 'Garante quantos acertos', conjunto?.estrategia?.garante_acertos, 'Ex: 4')}
+        ${campoNumeroConjunto('cj-acertos-necessarios', 'Acertando quantos números', conjunto?.estrategia?.acertos_necessarios, 'Ex: 5')}
+      </div>
+      <div class="card-sub" id="cj-promessa-frase" style="margin-bottom:10px"></div>
     </div>
     <div class="form-group">
       <label class="form-label">Observação (opcional)</label>
@@ -3099,7 +3563,210 @@ async function abrirFormConjunto(id = null) {
     <button class="btn btn-block" style="background:var(--border);color:var(--muted)" onclick="closeModal('modal-conjunto')">Cancelar</button>
   `;
   openModal('modal-conjunto');
+  alternarCamposEstrategiaConjunto();
   revalidarJogosConjunto();
+}
+
+// Campo de desdobramento: só número, e opcional. `inputmode` faz o teclado do
+// celular abrir numérico; `type=number` já recusa letra. Tudo o que entra no
+// HTML passa por escapeHtmlAdmin: as colunas são INTEGER e o servidor só
+// aceita inteiro positivo, mas a defesa é em profundidade — escape aqui e
+// validação lá, cada um valendo por si.
+function campoNumeroConjunto(id, rotulo, valor, placeholder) {
+  return `
+    <div>
+      <label class="form-label" style="font-size:.7rem">${escapeHtmlAdmin(rotulo)}</label>
+      <input class="form-control" type="number" min="1" step="1" inputmode="numeric"
+             id="${escapeHtmlAdmin(id)}" placeholder="${escapeHtmlAdmin(placeholder)}"
+             value="${valor != null ? escapeHtmlAdmin(String(valor)) : ''}"
+             oninput="atualizarNomeAutomaticoConjunto()">
+    </div>`;
+}
+
+// Dois tipos trocam os campos do formulário:
+// - TERCEIROS não tem dezenas-base a informar (o servidor as descarta);
+// - DESDOBRAMENTO não se descreve por texto livre, e sim pelos cinco números
+//   (universo, dezenas por jogo, jogos totais e a promessa) — então a
+//   "Descrição da estratégia" sai e eles entram. Em qualquer outro tipo é o
+//   contrário, e o que foi digitado aqui nem é enviado (ver salvarConjunto).
+function alternarCamposEstrategiaConjunto() {
+  const tipo = document.getElementById('cj-estrategia-tipo').value;
+  document.getElementById('cj-dezenas-base-grupo').style.display = tipo === 'TERCEIROS' ? 'none' : '';
+  const desdobramento = tipo === 'DESDOBRAMENTO';
+  document.getElementById('cj-estrategia-desc-grupo').style.display = desdobramento ? 'none' : '';
+  document.getElementById('cj-desdobramento-grupo').style.display = desdobramento ? '' : 'none';
+  atualizarNomeAutomaticoConjunto();
+}
+
+// Os cinco números do desdobramento, já como inteiros (campo vazio → null).
+// Mesmo crivo do servidor: só inteiro MAIOR QUE ZERO. O `min="1"` já evita na
+// prática, mas `parseInt` aceitaria 0 e negativo, e aí a prévia prometeria um
+// nome que o servidor recusa com 400. A prévia só promete o que dá para gravar.
+function lerDesdobramentoConjunto() {
+  const num = id => {
+    const v = (document.getElementById(id)?.value || '').trim();
+    if (!v) return null;
+    const n = Number(v);
+    return Number.isInteger(n) && n > 0 ? n : null;
+  };
+  return {
+    universo: num('cj-universo'),
+    dezenas_por_jogo: num('cj-dezenas-por-jogo'),
+    jogos_totais: num('cj-jogos-totais'),
+    garante_acertos: num('cj-garante-acertos'),
+    acertos_necessarios: num('cj-acertos-necessarios'),
+  };
+}
+
+// Nome do prêmio por quantidade de acertos, só onde a loteria realmente usa um
+// (Lotofácil, Lotomania e Timemania premiam por faixa, sem nome próprio).
+// Serve apenas à frase informativa da promessa.
+const NOME_PREMIO_ACERTOS = {
+  'mega-sena':  { 4: 'quadra', 5: 'quina', 6: 'sena' },
+  'quina':      { 3: 'terno', 4: 'quadra', 5: 'quina' },
+  'dupla-sena': { 3: 'terno', 4: 'quadra', 5: 'quina', 6: 'sena' },
+};
+
+// "Faz uma quadra acertando 5 números do universo de 22, em 101 jogos."
+// É só para o organizador conferir o que a tela entendeu; nada disso é
+// enviado ao servidor. Sem os DOIS números da promessa não há frase.
+function fraseDesdobramentoConjunto(loteria, d) {
+  if (d.garante_acertos == null || d.acertos_necessarios == null) return '';
+  const premio = (NOME_PREMIO_ACERTOS[loteria] || {})[d.garante_acertos];
+  const alvo = premio
+    ? `${premio === 'terno' ? 'um' : 'uma'} ${premio}`
+    : `${d.garante_acertos} acertos`;
+  let frase = `Faz ${alvo} acertando ${d.acertos_necessarios} números`;
+  if (d.universo != null) frase += ` do universo de ${d.universo}`;
+  if (d.jogos_totais != null) frase += `, em ${d.jogos_totais} jogos`;
+  return frase + '.';
+}
+
+// Nome automático do conjunto: ESPELHO de
+// worker/src/lib/estrategias.js:nomeAutomaticoConjunto (a regra canônica mora
+// lá; aqui é só pré-visualização). Duplicado porque este HTML é um bundle
+// estático sem import compartilhado com o Worker — mesmo padrão de duplicação
+// pequena e intencional já usado em LOTERIA_LABEL/SIGLA_LOTERIA e em
+// LOTERIAS_CORES. O nome que vale continua sendo o que o servidor devolve, e
+// salvarConjunto reexibe `conjunto.nome`.
+//
+// Formato: MS-DES_22x6x101_4em5_v1 — sigla, tipo em três letras, blocos
+// opcionais separados por `_` e sempre o `_v{n}` no fim. Dentro do bloco dos
+// números um campo ausente some sem deslocar os outros (faltar o do meio dá
+// `22x101`): ambiguidade de propósito, resolvida pelo `_v{n}`.
+// O teste worker/test/nome-automatico-espelho.test.js extrai estes trechos do
+// HTML e compara com a função canônica — renomear algo aqui derruba o teste.
+const SIGLA_LOTERIA_ADMIN = {
+  'mega-sena': 'MS', 'lotofacil': 'LF', 'quina': 'QN', 'lotomania': 'LM',
+  'dupla-sena': 'DS', 'timemania': 'TM', 'outro': 'OT',
+};
+const TIPO_ABREVIADO_ADMIN = {
+  SIMPLES: 'SIM', DESDOBRAMENTO: 'DES', FECHAMENTO: 'FEC', SURPRESINHA: 'SUR', TERCEIROS: 'TER',
+};
+
+// Espelho de versaoDoNome/proximaVersaoConjunto: a próxima versão é o MAIOR `v`
+// já usado na loteria + 1 (nunca a quantidade de conjuntos, senão arquivar um
+// faria o número voltar atrás). Nome sem `_v` — formato antigo ou digitado à
+// mão — não entra na conta.
+const RE_VERSAO_NOME_ADMIN = /_v(\d+)(?:-\d+)?$/;
+
+function versaoDoNomeAdmin(nome) {
+  const achado = RE_VERSAO_NOME_ADMIN.exec(String(nome == null ? '' : nome));
+  return achado ? Number(achado[1]) : null;
+}
+
+function proximaVersaoConjuntoAdmin(nomes) {
+  let maior = 0;
+  for (const nome of nomes) {
+    const v = versaoDoNomeAdmin(nome);
+    if (v != null && v > maior) maior = v;
+  }
+  return maior + 1;
+}
+
+function nomeAutomaticoConjuntoAdmin(loteria, tipo, d = {}, versao = 1) {
+  const blocos = [`${SIGLA_LOTERIA_ADMIN[loteria] || 'OT'}-${TIPO_ABREVIADO_ADMIN[tipo] || tipo}`];
+  if (tipo === 'DESDOBRAMENTO') {
+    const numeros = [d.universo, d.dezenas_por_jogo, d.jogos_totais]
+      .filter(v => v != null).map(String);
+    if (numeros.length) blocos.push(numeros.join('x'));
+    if (d.garante_acertos != null && d.acertos_necessarios != null) {
+      blocos.push(`${d.garante_acertos}em${d.acertos_necessarios}`);
+    }
+  }
+  blocos.push(`v${versao}`);
+  return blocos.join('_');
+}
+
+// Qual `v` o servidor vai gravar, pelos conjuntos que esta tela já carregou.
+// Editando: o `v` do próprio conjunto é preservado, como na rota. Criando: a
+// próxima versão da loteria, contando também os arquivados (por isso
+// carregarConjuntos pede `incluir_arquivados=1`). Devolve null quando a tela
+// não tem como saber — nada carregado ainda — para não prometer um número que
+// pode não ser o gravado.
+function versaoPreviaConjunto(loteria) {
+  const campoId = document.getElementById('cj-id');
+  const id = campoId ? campoId.value : '';
+  const atual = id ? conjuntoPorId(id) : null;
+  if (atual && atual.loteria === loteria) {
+    const v = versaoDoNomeAdmin(atual.nome);
+    if (v != null) return v;
+  }
+  const todos = conjuntosCache.concat(conjuntosArquivadosCache);
+  if (!todos.length) return null;
+  return proximaVersaoConjuntoAdmin(todos.filter(c => c.loteria === loteria).map(c => c.nome));
+}
+
+// Enquanto a caixa "Nome automático" estiver marcada, o campo Nome segue
+// loteria/tipo/números. Um nome que não se pode corrigir seria uma armadilha,
+// então digitar no campo desmarca a caixa e a tela para de sobrescrever.
+function atualizarNomeAutomaticoConjunto() {
+  const auto = document.getElementById('cj-nome-auto');
+  if (!auto) return;
+  const loteria = document.getElementById('cj-loteria').value;
+  const tipo = document.getElementById('cj-estrategia-tipo').value;
+  const d = lerDesdobramentoConjunto();
+  document.getElementById('cj-promessa-frase').textContent =
+    tipo === 'DESDOBRAMENTO' ? fraseDesdobramentoConjunto(loteria, d) : '';
+
+  const versao = versaoPreviaConjunto(loteria);
+  // Sem saber o `v`, a tela mostra o nome sem ele e diz que o número sai ao
+  // salvar — melhor do que exibir um número que pode não ser o gravado.
+  const nomeAuto = nomeAutomaticoConjuntoAdmin(loteria, tipo, d, versao == null ? '' : versao);
+  const previa = document.getElementById('cj-nome-previa');
+  if (auto.checked) {
+    document.getElementById('cj-nome').value = versao == null ? nomeAuto.replace(/_v$/, '') : nomeAuto;
+    previa.textContent = versao == null
+      ? 'O número da versão (_v1, _v2, ...) é definido ao salvar.'
+      : 'Este é o nome que será gravado.';
+  } else {
+    previa.textContent = versao == null
+      ? `Automático seria: ${nomeAuto.replace(/_v$/, '')} (o número da versão sai ao salvar)`
+      : `Automático seria: ${nomeAuto}`;
+  }
+}
+
+function desligarNomeAutomaticoConjunto() {
+  const auto = document.getElementById('cj-nome-auto');
+  if (auto && auto.checked) {
+    auto.checked = false;
+    // Não chama atualizarNomeAutomaticoConjunto aqui: ela reescreveria a prévia
+    // no meio da digitação, mas sobretudo não pode tocar no campo. Só a prévia:
+    atualizarPreviaNomeConjunto();
+  }
+}
+
+function atualizarPreviaNomeConjunto() {
+  const loteria = document.getElementById('cj-loteria').value;
+  const versao = versaoPreviaConjunto(loteria);
+  const nomeAuto = nomeAutomaticoConjuntoAdmin(
+    loteria,
+    document.getElementById('cj-estrategia-tipo').value,
+    lerDesdobramentoConjunto(),
+    versao == null ? '' : versao);
+  document.getElementById('cj-nome-previa').textContent = versao == null
+    ? `Automático seria: ${nomeAuto.replace(/_v$/, '')} (o número da versão sai ao salvar)`
+    : `Automático seria: ${nomeAuto}`;
 }
 
 // Parseia o textarea e valida contra a loteria escolhida, reaproveitando
@@ -3109,68 +3776,123 @@ function lerJogosConjunto() {
   const loteria = document.getElementById('cj-loteria').value;
   const linhas = document.getElementById('cj-jogos').value.split('\n');
   const jogos = [];
+  const numerosLinha = []; // linha do textarea de onde veio cada item de `jogos`
   const erros = [];
   linhas.forEach((linha, i) => {
     const dezenas = parseLinhaJogoAdmin(linha);
     if (dezenas == null) return; // linha em branco
     const { valido, erro } = validarJogoAdmin(loteria, dezenas);
     if (!valido) erros.push(`Linha ${i + 1}: ${erro}`);
-    else jogos.push(dezenas);
+    else { jogos.push(dezenas); numerosLinha.push(i + 1); }
   });
-  return { jogos, erros };
+  return { jogos, numerosLinha, erros };
 }
 
 function revalidarJogosConjunto() {
   const status = document.getElementById('cj-jogos-status');
   if (!status) return;
-  const { jogos, erros } = lerJogosConjunto();
-  status.innerHTML = erros.length
+  const { jogos, numerosLinha, erros } = lerJogosConjunto();
+  let html = erros.length
     ? `<span style="color:var(--red)">${escapeHtmlAdmin(erros.join(' | '))}</span>`
     : `${jogos.length} jogo(s) válido(s).`;
+
+  // É só aviso: o organizador pode querer manter.
+  const repetidos = agruparRepetidos(jogos, numerosLinha);
+  if (repetidos.length) {
+    html += `<div style="color:var(--yellow)">${repetidos.length} jogo(s) repetido(s): ${repetidos.map(juntarLinhas).join('; ')}</div>`;
+  }
+  status.innerHTML = html;
+}
+
+// Grupos de linhas com o mesmo jogo. Repetido é o mesmo conjunto de dezenas,
+// em qualquer ordem (mesma regra do servidor).
+function agruparRepetidos(jogos, numerosLinha) {
+  const porChave = new Map();
+  jogos.forEach((dezenas, i) => {
+    const chave = [...dezenas].sort((a, b) => a - b).join('-');
+    if (!porChave.has(chave)) porChave.set(chave, []);
+    porChave.get(chave).push(numerosLinha[i]);
+  });
+  return [...porChave.values()].filter(linhas => linhas.length > 1);
+}
+
+// [2, 5, 7] → "linhas 2, 5 e 7"
+function juntarLinhas(linhas) {
+  return `linhas ${linhas.slice(0, -1).join(', ')} e ${linhas[linhas.length - 1]}`;
+}
+
+// Envia jogos (de um conjunto ou de um bolão) e, se o servidor apontar
+// repetidos, pergunta o que fazer e reenvia. Devolve null quando o organizador
+// desiste (nada foi salvo). A escolha é escrita em `corpo.duplicados`: só quem
+// reenvia o mesmo `corpo` não é perguntado de novo (salvarJogosComoConjunto, ao
+// trocar um nome já usado); salvarConjunto e salvarJogos montam o corpo a cada
+// clique e perguntam outra vez. `numerosLinha` traduz as posições que o
+// servidor devolve para as linhas que o organizador vê no campo de texto.
+async function enviarConjunto(enviar, corpo, numerosLinha) {
+  const res = await enviar(corpo);
+  const repetidos = res.error?.body?.duplicados;
+  if (!repetidos) return res;
+
+  const lista = repetidos
+    .map(r => `• ${r.dezenas.join(' ')} (${r.vezes}×, ${juntarLinhas(r.linhas.map(n => numerosLinha[n - 1]))})`)
+    .join('\n');
+  const aviso = `${repetidos.length} jogo(s) repetido(s):\n\n${lista}\n\n`;
+  if (confirm(aviso + 'OK remove os repetidos e salva. Cancelar mostra as outras opções.')) {
+    corpo.duplicados = 'remover';
+  } else if (confirm(aviso + 'OK salva mantendo os repetidos. Cancelar não salva nada.')) {
+    corpo.duplicados = 'manter';
+  } else {
+    return null;
+  }
+  return enviar(corpo);
 }
 
 async function salvarConjunto() {
   const id = document.getElementById('cj-id').value;
-  const { jogos, erros } = lerJogosConjunto();
+  const { jogos, numerosLinha, erros } = lerJogosConjunto();
   if (erros.length) { toast('Corrija os jogos antes de salvar.', true); return; }
   if (!jogos.length) { toast('Informe ao menos um jogo.', true); return; }
 
   const dezenasBase = document.getElementById('cj-dezenas-base').value
     .split(/[\s,;]+/).filter(Boolean).map(p => parseInt(p, 10)).filter(n => !Number.isNaN(n));
 
+  const tipo = document.getElementById('cj-estrategia-tipo').value;
+  const desdobramento = tipo === 'DESDOBRAMENTO';
+  // Trocar de DESDOBRAMENTO para outro tipo (ou o contrário) não manda lixo: o
+  // servidor descartaria, mas a tela não depende disso.
+  const d = desdobramento ? lerDesdobramentoConjunto() : {};
   const corpo = {
     nome: document.getElementById('cj-nome').value.trim(),
+    nome_automatico: document.getElementById('cj-nome-auto').checked,
     loteria: document.getElementById('cj-loteria').value,
     estrategia: {
-      tipo: document.getElementById('cj-estrategia-tipo').value,
-      dezenas_base: dezenasBase.length ? dezenasBase : null,
-      descricao: document.getElementById('cj-estrategia-desc').value.trim() || null,
+      tipo,
+      dezenas_base: tipo !== 'TERCEIROS' && dezenasBase.length ? dezenasBase : null,
+      descricao: desdobramento ? null : (document.getElementById('cj-estrategia-desc').value.trim() || null),
+      universo: d.universo ?? null,
+      dezenas_por_jogo: d.dezenas_por_jogo ?? null,
+      jogos_totais: d.jogos_totais ?? null,
+      garante_acertos: d.garante_acertos ?? null,
+      acertos_necessarios: d.acertos_necessarios ?? null,
     },
     observacao: document.getElementById('cj-observacao').value.trim() || null,
     jogos,
   };
 
-  const res = id ? await api.put(`/conjuntos/${id}`, corpo) : await api.post('/conjuntos', corpo);
+  const res = await enviarConjunto(
+    c => id ? api.put(`/conjuntos/${id}`, c) : api.post('/conjuntos', c), corpo, numerosLinha);
+  if (!res) return;
   if (res.error) { toast('Erro ao salvar: ' + res.error.message, true); return; }
   closeModal('modal-conjunto');
-  toast(id ? 'Conjunto atualizado.' : 'Conjunto criado.');
+  // O nome que vale é o do servidor: com nome_automatico ele é quem gera, e
+  // resolve colisão com sufixo (-2, -3). Mostrar o nome digitado aqui mentiria.
+  const nomeSalvo = res.data?.conjunto?.nome;
+  toast((id ? 'Conjunto atualizado' : 'Conjunto criado') + (nomeSalvo ? `: ${nomeSalvo}` : '') + '.');
   await carregarConjuntos();
 }
 
-async function duplicarConjunto(id) {
-  const res = await api.get(`/conjuntos/${id}`);
-  if (res.error) { toast('Erro ao carregar conjunto: ' + res.error.message, true); return; }
-  const c = res.data.conjunto;
-  const novo = await api.post('/conjuntos', {
-    nome: `${c.nome} (cópia)`,
-    loteria: c.loteria,
-    estrategia: c.estrategia,
-    observacao: c.observacao,
-    jogos: c.jogos.map(j => j.dezenas),
-  });
-  if (novo.error) { toast('Erro ao duplicar: ' + novo.error.message, true); return; }
-  toast('Conjunto duplicado.');
-  await carregarConjuntos();
+function duplicarConjunto(id) {
+  return abrirFormConjunto(id, true);
 }
 
 async function arquivarConjunto(id) {
@@ -3182,67 +3904,103 @@ async function arquivarConjunto(id) {
   await carregarConjuntos();
 }
 
-// --- Inserir de um conjunto, a partir do modal 🎱 Jogos ---
+// --- Aplicar conjuntos a partir do modal 🎱 Jogos ---
 
-// Reaproveita o mesmo endpoint da criação do bolão, inclusive o diálogo de
-// repetidos do 409. Substitui a lista de jogos do bolão inteira — igual ao que
-// "Salvar jogos" já faz — então o aviso vem antes, quando já há jogos na tela.
+// Um caminho só para aplicar conjuntos: o mesmo seletor com busca e campos de
+// comprovante do modal "Novo Bolão", aqui com o prefixo `jg` e já preenchido com
+// os conjuntos que o bolão tem (ver `conjuntosAplicadosDoBolao`). O `prompt`
+// numerado que existia aqui saiu: dois caminhos para a mesma operação, um deles
+// sem onde digitar comprovante, era exatamente o que impedia corrigir o número.
 //
-// O `prompt` numerado é deliberado: o modal 🎱 Jogos é montado por template de
-// string e um seletor de múltipla escolha aqui exigiria mais estado do que a
-// operação merece. O seletor confortável vive na página Conjuntos.
-async function inserirDeConjunto(bolaoId) {
+// Aplicar SUBSTITUI jogos e apostas do bolão, então nada é gravado sem este
+// clique: abrir o modal e fechá-lo não toca em aposta nenhuma.
+async function aplicarConjuntosDoModalJogos(bolaoId) {
   if (!jgBolao) return;
-  if (!conjuntosCache.length) await carregarConjuntos();
-  const disponiveis = conjuntosCache.filter(c => c.loteria === jgBolao.loteria && !c.arquivado_em);
-  if (!disponiveis.length) { toast('Nenhum conjunto salvo para essa loteria.', true); return; }
+  const escolhidos = conjuntosEscolhidos('jg');
+  if (!escolhidos.length) {
+    toast('Adicione ao menos um conjunto antes de aplicar.', true);
+    return;
+  }
+  const erro = erroComprovantesConjuntos(escolhidos);
+  if (erro) { toast(erro, true); return; }
 
-  const jaTemJogos = document.getElementById('jg-jogos-textarea').value
-    .split('\n').some(linha => linha.trim() !== '');
-  if (jaTemJogos && !confirm(
-    'Este bolão já tem jogos. Inserir de um conjunto SUBSTITUI todos eles. Continuar?'
-  )) return;
+  // O MESMO aviso único da criação, agora com um bolão na tela: conta jogos
+  // substituídos, comprovantes perdidos e apostas que ficariam sem prova.
+  const aviso = avisoAplicarConjuntos(escolhidos);
+  if (aviso && !confirm(aviso)) return;
 
-  const opcoes = disponiveis
-    .map((c, i) => `${i + 1}. ${c.nome} (${c.total_jogos} jogo(s))`).join('\n');
-  const resposta = prompt(
-    `Conjuntos disponíveis:\n\n${opcoes}\n\n` +
-    'Digite os números na ordem desejada, separados por vírgula (ex.: 2,1).\n' +
-    'ATENÇÃO: isto substitui todos os jogos atuais do bolão.'
-  );
-  if (resposta == null) return;
-
-  const ids = resposta.split(/[\s,;]+/).filter(Boolean)
-    .map(n => disponiveis[parseInt(n, 10) - 1]?.id).filter(Boolean);
-  if (!ids.length) { toast('Nenhum conjunto reconhecido.', true); return; }
-
-  if (await aplicarConjuntosAoBolao(bolaoId, ids, 'jogos')) {
-    // Reabre o modal para mostrar os jogos e a estratégia que acabaram de
-    // ser gravados, em vez de deixar na tela o que havia antes.
+  if (await aplicarConjuntosAoBolao(bolaoId, escolhidos, 'jogos')) {
+    // Reabre o modal para mostrar os jogos e comprovantes que acabaram de ser
+    // gravados, em vez do que havia antes.
     closeModal('modal-jogos');
     await abrirJogos(bolaoId);
   }
 }
 
+// O que aplicar os conjuntos escolhidos vai destruir no bolão aberto: os jogos
+// e os comprovantes de aposta. Devolve null quando não há nada a perder.
+// `bolaoAberto` distingue os dois fluxos: do modal 🎱 Jogos há um bolão na tela,
+// com jogos e comprovantes a perder; da criação não há nada a destruir, e o
+// único aviso possível é o de aposta sem prova.
+function avisoAplicarConjuntos(escolhidos, bolaoAberto = true) {
+  const alvo = bolaoAberto ? jgBolao : null;
+  const textarea = document.getElementById('jg-jogos-textarea');
+  const jaTemJogos = !!alvo && !!textarea && textarea.value
+    .split('\n').some(linha => linha.trim() !== '');
+  const atuais = alvo ? (apostasComProva(alvo.apostas).length || (alvo.comprovanteLegado ? 1 : 0)) : 0;
+  const incerto = !!alvo && !atuais && alvo.comprovanteIncerto;
+  // Apostas sem conjunto de origem NÃO aparecem no seletor (não há o que
+  // restaurar), então o organizador pode nem saber que existem — e some junto.
+  const semConjunto = alvo ? apostasComProva(alvo.apostas).filter(a => !a.conjunto_id).length : 0;
+
+  // No servidor, TODO conjunto escolhido vira aposta; o que se conta aqui é
+  // quantas delas terão comprovante, porque a página pública só mostra essas.
+  const novos = escolhidos.filter(c =>
+    c.comprovante_numero || c.comprovante_data || c.comprovante_horario).length;
+  const semProva = escolhidos.length - novos;
+  if (!jaTemJogos && !atuais && !incerto && !semProva) return null;
+
+  // Um `confirm` só: os três avisos (jogos substituídos, comprovantes perdidos e
+  // apostas sem prova) empilhados viram três caixas que ninguém lê.
+  const partes = [];
+  if (jaTemJogos) partes.push('Este bolão já tem jogos. Aplicar conjuntos SUBSTITUI todos eles.');
+  if (atuais) {
+    partes.push(`Comprovantes de aposta: o bolão tem hoje ${atuais} e passará a ter ${novos}. ` +
+      'Os atuais saem da página pública.');
+    if (semConjunto) {
+      partes.push(`Dessas, ${semConjunto} aposta(s) NÃO aparece(m) na lista de conjuntos acima: ` +
+        'foram gravadas sem conjunto de origem (jogos manuais ou bolão antigo) e serão apagadas ' +
+        'do mesmo jeito — não há como restaurá-las nesta tela.');
+    }
+  } else if (incerto) {
+    partes.push('Não foi possível verificar se este bolão tem comprovante de aposta. ' +
+      `Se tiver, ele sai da página pública. O bolão passará a ter ${novos}.`);
+  }
+  if (!novos && escolhidos.length) {
+    partes.push('ATENÇÃO: a página pública fica SEM PROVA de aposta: ' +
+      `${semProva} aposta(s) sem comprovante.`);
+  } else if (semProva) {
+    partes.push(`${semProva} de ${escolhidos.length} aposta(s) ficarão sem comprovante na página pública.`);
+  }
+  partes.push('Continuar?');
+  return partes.join('\n\n');
+}
+
 // --- Salvar como conjunto, a partir do modal 🎱 Jogos ---
 
-// Guarda como conjunto o que está NA TELA do modal: os jogos do campo de texto
-// e a estratégia dos campos, mesmo que ainda não tenham sido salvos no bolão
-// (é o mesmo que "Salvar jogos" e "Salvar estratégia" gravariam). Só entram
-// jogos, tipo, dezenas-base e descrição: o comprovante (número, data e
-// horário) pertence a uma aposta de um bolão e nunca vai para um conjunto.
-// A loteria é a do bolão; o organizador não a escolhe aqui.
+// Guarda como conjunto os jogos que estão NA TELA do modal, mesmo que ainda não
+// tenham sido salvos no bolão. Nasce como jogos avulsos: a estratégia se
+// completa na tela 🎲 Conjuntos. A loteria é a do bolão; o organizador não a
+// escolhe aqui.
 async function salvarJogosComoConjunto() {
   if (!jgBolao) return;
-  const jogos = extrairJogosValidos(); // já avisa por toast se algo é inválido
-  if (!jogos) return;
+  const lidos = extrairJogosValidos(); // já avisa por toast se algo é inválido
+  if (!lidos) return;
 
-  const dezenasBase = document.getElementById('jg-dezenas-base').value
-    .split(/[\s,;]+/).filter(Boolean).map(p => parseInt(p, 10)).filter(n => !Number.isNaN(n));
-  const estrategia = {
-    tipo: document.getElementById('jg-estrategia-tipo').value,
-    dezenas_base: dezenasBase.length ? dezenasBase : null,
-    descricao: document.getElementById('jg-estrategia-desc').value.trim() || null,
+  const corpo = {
+    loteria: jgBolao.loteria,
+    estrategia: { tipo: 'SIMPLES', dezenas_base: null, descricao: null },
+    jogos: lidos.jogos,
   };
 
   let nome = `${regraLoteriaAdmin(jgBolao.loteria).nome} — concurso ${jgBolao.concurso ?? ''}`.trim();
@@ -3253,8 +4011,12 @@ async function salvarJogosComoConjunto() {
     nome = resposta.trim();
     if (!nome) { toast('Informe um nome para o conjunto.', true); return; }
 
-    const res = await api.post('/conjuntos', { nome, loteria: jgBolao.loteria, estrategia, jogos });
-    if (res.error?.status === 409) {
+    corpo.nome = nome;
+    const res = await enviarConjunto(c => api.post('/conjuntos', c), corpo, lidos.numerosLinha);
+    if (!res) return;
+    // Os repetidos já foram resolvidos em enviarConjunto; o 409 que traz só
+    // `error` no corpo é o de nome em uso.
+    if (res.error?.status === 409 && !res.error.body?.duplicados) {
       // O aviso vai dentro do próprio prompt: um toast ficaria escondido
       // atrás da caixa de diálogo, que bloqueia a tela.
       aviso = `Já existe um conjunto chamado "${nome}" nessa loteria. Escolha outro nome.\n\n`;
@@ -3262,52 +4024,283 @@ async function salvarJogosComoConjunto() {
     }
     if (res.error) { toast('Erro ao salvar o conjunto: ' + res.error.message, true); return; }
     conjuntosCache = [];
-    toast(`Conjunto "${nome}" salvo com ${jogos.length} jogo(s).`);
+    toast(`Conjunto "${nome}" salvo com ${res.data.conjunto.total_jogos} jogo(s). Complete a estratégia em 🎲 Conjuntos.`);
     return;
   }
 }
 
-// --- Seletor de conjuntos no modal de novo bolão ---
+// --- Seletor de conjuntos (modal de novo bolão e modal 🎱 Jogos) ---
+//
+// O mesmo bloco serve às duas telas, distinguidas pelo prefixo dos ids: `nb` na
+// criação do bolão, `jg` no modal 🎱 Jogos.
 
-// A ordem de marcação é a ordem em que os jogos entram no bolão, então é
-// guardada à parte: a ordem do DOM não diz em que sequência o organizador
-// marcou as caixas.
-const ordemConjuntosMarcados = { nb: [] };
+// A ordem de adição é a ordem em que os jogos entram no bolão, então é guardada
+// à parte: a ordem do DOM não diz em que sequência o organizador adicionou os
+// conjuntos. Cada item é uma APOSTA — `{ id, comprovante_* }` — e o mesmo
+// conjunto pode aparecer duas vezes (duas apostas das mesmas dezenas, em
+// momentos diferentes), por isso a chave do item é a posição, nunca o id.
+const conjuntosAdicionados = { nb: [], jg: [] };
 
-function atualizarSeletorConjuntos(prefixo = 'nb') {
+// Limite do servidor (MAX_CONJUNTOS_POR_APLICACAO em worker/src/routes/jogos.js),
+// repetido aqui para o 400 não aparecer só depois do bolão criado.
+const MAX_CONJUNTOS_POR_APLICACAO = 20;
+
+// De onde sai a loteria em cada tela: no modal de novo bolão é o select do
+// formulário; no modal 🎱 Jogos é o bolão aberto, que não dá para trocar.
+function loteriaDoSeletor(prefixo = 'nb') {
+  const select = document.getElementById(`${prefixo}-loteria`);
+  if (select) return select.value;
+  return prefixo === 'jg' ? jgBolao?.loteria : undefined;
+}
+
+function conjuntosDisponiveis(prefixo = 'nb') {
+  const loteria = loteriaDoSeletor(prefixo);
+  // Os conjuntos da loteria do bolão, e só eles: o servidor recusa os outros
+  // com um 400 que a tela não teria como explicar.
+  //
+  // `numeric` na comparação porque os nomes terminam em versão (..._v2, ..._v10):
+  // na ordem alfabética crua, v10 vem antes de v2 e a lista parece embaralhada
+  // justamente quando cresce.
+  return conjuntosCache
+    .filter(c => c.loteria === loteria && !c.arquivado_em)
+    .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR', { numeric: true }));
+}
+
+// `iniciais` preenche a lista de adicionados ao montar o bloco: é por onde o
+// modal 🎱 Jogos devolve à tela os conjuntos que o bolão já tem. Sem ela (a
+// criação, e toda troca de loteria) o bloco nasce vazio.
+function atualizarSeletorConjuntos(prefixo = 'nb', iniciais = null) {
   const alvo = document.getElementById(`${prefixo}-conjuntos`);
   if (!alvo) return;
-  const loteria = document.getElementById(`${prefixo}-loteria`).value;
-  ordemConjuntosMarcados[prefixo] = [];
+  // Trocar a loteria esvazia busca e adicionados: eles deixaram de ser
+  // elegíveis. Reconstruir o bloco inteiro já zera o campo de busca.
+  conjuntosAdicionados[prefixo] = (iniciais || []).map(item => ({ ...item }));
 
-  const disponiveis = conjuntosCache.filter(c => c.loteria === loteria && !c.arquivado_em);
-  if (!disponiveis.length) {
-    alvo.innerHTML = '<div class="card-sub">Nenhum conjunto salvo para essa loteria.</div>';
+  if (!conjuntosDisponiveis(prefixo).length) {
+    // Sem conjunto elegível não há o que adicionar, mas os já aplicados
+    // continuam na tela: só o conjunto de origem foi arquivado ou apagado, e os
+    // comprovantes gravados seguem editáveis.
+    alvo.innerHTML = '<div class="card-sub">Nenhum conjunto salvo para essa loteria.</div>'
+      + (conjuntosAdicionados[prefixo].length ? `<div id="${prefixo}-conj-lista" style="margin-top:8px"></div>` : '');
+    renderConjuntosAdicionados(prefixo);
     return;
   }
-  alvo.innerHTML = disponiveis.map(c => `
-    <label style="display:flex;gap:8px;align-items:center;padding:4px 0">
-      <input type="checkbox" value="${escapeHtmlAdmin(c.id)}" data-prefixo="${prefixo}" onchange="marcarConjunto(this)">
-      <span>${escapeHtmlAdmin(c.nome)} — ${c.total_jogos} jogo(s)</span>
-    </label>
-  `).join('');
+  const total = conjuntosDisponiveis(prefixo).length;
+  alvo.innerHTML = `
+    <button type="button" class="btn btn-sm btn-block" style="background:var(--accent2);color:var(--info)"
+            onclick="abrirEscolhaConjunto('${prefixo}')">+ Adicionar conjunto (${total} disponíve${total === 1 ? 'l' : 'is'})</button>
+    <div id="${prefixo}-conj-lista" style="margin-top:8px"></div>
+  `;
+  renderConjuntosAdicionados(prefixo);
 }
 
-function marcarConjunto(input) {
-  const prefixo = input.dataset.prefixo;
-  const lista = ordemConjuntosMarcados[prefixo] ||= [];
-  const i = lista.indexOf(input.value);
-  if (input.checked && i === -1) lista.push(input.value);
-  if (!input.checked && i !== -1) lista.splice(i, 1);
+// Qual tela abriu a escolha: o modal é um só, servindo ao de novo bolão e ao de
+// jogos, então o prefixo precisa sobreviver entre abrir e clicar numa opção.
+let conjuntoEscolhaPrefixo = 'nb';
+
+function abrirEscolhaConjunto(prefixo = 'nb') {
+  conjuntoEscolhaPrefixo = prefixo;
+  document.getElementById('modal-escolher-conjunto-content').innerHTML = `
+    <div class="modal-title">Adicionar conjunto</div>
+    <input class="form-control" id="conj-escolha-busca" placeholder="Buscar pelo nome"
+           oninput="filtrarConjuntosEscolha()">
+    <div id="conj-escolha-lista" style="margin-top:10px"></div>
+    <button class="btn btn-block" style="background:var(--border);color:var(--muted);margin-top:4px"
+            onclick="closeModal('modal-escolher-conjunto')">Pronto</button>
+  `;
+  filtrarConjuntosEscolha();
+  openModal('modal-escolher-conjunto');
+  // Em celular o teclado subiria por cima da lista antes de o organizador ver o
+  // que existe, então o foco vai para o campo sem abrir o teclado sozinho.
+  if (window.matchMedia('(min-width: 768px)').matches) {
+    document.getElementById('conj-escolha-busca')?.focus();
+  }
 }
 
+function filtrarConjuntosEscolha() {
+  const alvo = document.getElementById('conj-escolha-lista');
+  if (!alvo) return;
+  const prefixo = conjuntoEscolhaPrefixo;
+  const termo = (document.getElementById('conj-escolha-busca')?.value || '').trim().toLowerCase();
+  const casam = conjuntosDisponiveis(prefixo)
+    .filter(c => !termo || c.nome.toLowerCase().includes(termo));
+  if (!casam.length) {
+    alvo.innerHTML = '<div class="card-sub">Nenhum conjunto com esse nome.</div>';
+    return;
+  }
+  // Quantas vezes cada um já está na lista: aplicar o MESMO conjunto duas vezes
+  // é legítimo (duas apostas, dois comprovantes), então o selo informa sem
+  // impedir o clique.
+  const jaNaLista = {};
+  (conjuntosAdicionados[prefixo] || []).forEach(item => {
+    jaNaLista[item.id] = (jaNaLista[item.id] || 0) + 1;
+  });
+  alvo.innerHTML = casam.map(c => {
+    const vezes = jaNaLista[c.id] || 0;
+    return `
+      <button type="button" class="conj-opcao" onclick="adicionarConjunto('${escapeHtmlAdmin(prefixo)}', '${escapeHtmlAdmin(c.id)}')">
+        <span class="conj-opcao-nome">${escapeHtmlAdmin(c.nome)}</span>
+        <span class="conj-opcao-meta">${c.total_jogos} jogo(s)${vezes ? ` · ✓ ${vezes}×` : ''}</span>
+      </button>`;
+  }).join('');
+}
+
+function adicionarConjunto(prefixo = 'nb', id = null) {
+  if (!id) { toast('Escolha um conjunto na lista.', true); return; }
+  const lista = (conjuntosAdicionados[prefixo] ||= []);
+  if (lista.length >= MAX_CONJUNTOS_POR_APLICACAO) {
+    toast(`Máximo de ${MAX_CONJUNTOS_POR_APLICACAO} conjuntos por aplicação. Remova um para adicionar outro.`, true);
+    return;
+  }
+  lista.push({
+    id, comprovante_numero: '', comprovante_data: '', comprovante_horario: '',
+  });
+  renderConjuntosAdicionados(prefixo);
+  // A escolha continua aberta para adicionar vários de uma vez: o selo "✓ 2×"
+  // de cada linha precisa acompanhar. Sem o modal aberto, não há o que atualizar.
+  const nome = conjuntoPorId(id)?.nome;
+  if (document.getElementById('modal-escolher-conjunto').classList.contains('open')) {
+    filtrarConjuntosEscolha();
+    toast(`${nome || 'Conjunto'} adicionado (${lista.length} no total).`);
+  }
+}
+
+function removerConjuntoAdicionado(prefixo, posicao) {
+  (conjuntosAdicionados[prefixo] || []).splice(posicao, 1);
+  renderConjuntosAdicionados(prefixo);
+}
+
+// Só grava o que foi digitado: não re-renderiza a lista, senão o campo perderia
+// o foco a cada tecla.
+function editarComprovanteConjunto(prefixo, posicao, campo, valor) {
+  const item = (conjuntosAdicionados[prefixo] || [])[posicao];
+  if (item) item[campo] = valor;
+}
+
+function renderConjuntosAdicionados(prefixo = 'nb') {
+  const alvo = document.getElementById(`${prefixo}-conj-lista`);
+  if (!alvo) return;
+  const lista = conjuntosAdicionados[prefixo] || [];
+  if (!lista.length) {
+    alvo.innerHTML = '<div class="card-sub">Nenhum conjunto adicionado.</div>';
+    return;
+  }
+  // `tipo` existe só por causa da data: ela é `type="date"`, que no pt-BR abre
+  // calendário e mostra dia/mês/ano, mas cujo `value` continua sendo AAAA-MM-DD
+  // — exatamente o formato que a API exige, então nada é convertido na ida nem
+  // na volta. Número e horário seguem texto, como antes.
+  const campo = (posicao, nome, valor, placeholder, tipo = 'text') =>
+    `<input class="form-control" style="font-size:.75rem;padding:4px 6px" type="${tipo}" placeholder="${placeholder}"
+            value="${escapeHtmlAdmin(valor || '')}"
+            oninput="editarComprovanteConjunto('${prefixo}', ${posicao}, '${nome}', this.value)">`;
+  // O nome vem do banco: escapar sempre.
+  alvo.innerHTML = lista.map((item, i) => {
+    // Pode ser um conjunto arquivado depois de aplicado: ele some do seletor mas
+    // continua existindo e aplicável, então é rotulado como arquivado, não como
+    // removido. "Não encontrado" fica só para o que realmente não dá para ler.
+    const c = conjuntoPorId(item.id);
+    const rotulo = c
+      ? escapeHtmlAdmin(c.nome) + (c.arquivado_em ? ' <em>(arquivado)</em>' : '')
+      : '(conjunto não encontrado)';
+    return `
+      <div style="border:1px solid var(--border);border-radius:8px;padding:8px;margin-bottom:6px">
+        <div style="display:flex;gap:8px;align-items:center;justify-content:space-between">
+          <div><strong>${i + 1}.</strong> ${rotulo} — ${c?.total_jogos ?? '?'} jogo(s)</div>
+          <div style="display:flex;gap:6px">
+            ${item.ordem ? `<button type="button" class="btn btn-sm" style="background:var(--green);color:#fff"
+                    onclick="salvarComprovanteAposta('${prefixo}', ${i})">Salvar comprovante</button>` : ''}
+            <button type="button" class="btn btn-sm" style="background:var(--border);color:var(--muted)"
+                    onclick="removerConjuntoAdicionado('${prefixo}', ${i})">Remover</button>
+          </div>
+        </div>
+        <div style="font-size:.68rem;color:var(--muted);margin-top:4px">${item.ordem
+          ? `Aposta ${item.ordem} · gravada`
+          : 'Ainda não aplicado'}</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-top:6px">
+          ${campo(i, 'comprovante_numero', item.comprovante_numero, 'Nº do comprovante')}
+          ${campo(i, 'comprovante_data', item.comprovante_data, 'Data do comprovante', 'date')}
+          ${campo(i, 'comprovante_horario', item.comprovante_horario, 'HH:MM')}
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+// Corrige SÓ o comprovante de uma aposta já gravada, pelo
+// PATCH /boloes/:id/apostas/:ordem/comprovante. É o caminho oposto ao de
+// "Aplicar conjuntos": aqui nada mais do bolão é tocado — nem jogos, nem as
+// outras apostas, nem o conjunto de origem. Era exatamente isso que faltava:
+// antes, um número digitado errado só saía reaplicando os conjuntos, e se o
+// conjunto tivesse sido editado depois de aplicado os jogos trocavam junto.
+//
+// Só aparece para item com `ordem` (aposta que existe no banco) e só no modal
+// 🎱 Jogos, que é onde há bolão aberto.
+async function salvarComprovanteAposta(prefixo, posicao) {
+  const item = (conjuntosAdicionados[prefixo] || [])[posicao];
+  if (!item || !item.ordem || prefixo !== 'jg' || !jgBolao) return;
+
+  const corpo = {
+    comprovante_numero: (item.comprovante_numero || '').trim() || null,
+    comprovante_data: (item.comprovante_data || '').trim() || null,
+    comprovante_horario: (item.comprovante_horario || '').trim() || null,
+  };
+  // Mesma conferência de formato de "Aplicar conjuntos", para o erro apontar a
+  // aposta antes de ir ao servidor.
+  const erro = erroComprovantesConjuntos([{ ...corpo, id: item.id }]);
+  if (erro) { toast(erro, true); return; }
+
+  const vazio = !corpo.comprovante_numero && !corpo.comprovante_data && !corpo.comprovante_horario;
+  if (vazio && !confirm(`Apagar o comprovante da aposta ${item.ordem}? ` +
+    'Ela sai da lista de apostas registradas da página pública. Continuar?')) return;
+
+  const res = await api.patch(`/boloes/${jgBolao.id}/apostas/${item.ordem}/comprovante`, corpo);
+  if (res.error) { toast('Erro: ' + res.error.message, true); return; }
+
+  // O que está na tela agora é o que está gravado: os avisos de "Salvar jogos" e
+  // de "Aplicar conjuntos" contam as apostas COM comprovante, e contariam
+  // errado se `jgBolao.apostas` ficasse com o valor antigo.
+  const aposta = (jgBolao.apostas || []).find(a => a.ordem === item.ordem);
+  if (aposta) Object.assign(aposta, res.data?.aposta || corpo);
+  toast(`Comprovante da aposta ${item.ordem} salvo!`);
+}
+
+// As chaves são exatamente as que o endpoint espera (e as que
+// `avisoAplicarConjuntos` conta): `id` + os três `comprovante_*`.
 function conjuntosEscolhidos(prefixo = 'nb') {
-  return [...(ordemConjuntosMarcados[prefixo] || [])];
+  return (conjuntosAdicionados[prefixo] || []).map(item => ({
+    id: item.id,
+    comprovante_numero: (item.comprovante_numero || '').trim() || null,
+    comprovante_data: (item.comprovante_data || '').trim() || null,
+    comprovante_horario: (item.comprovante_horario || '').trim() || null,
+  }));
 }
 
-async function prepararSeletorConjuntos(prefixo = 'nb') {
+// O servidor valida o formato mas não diz QUAL conjunto falhou — e podem ser até
+// 20. Então a conferência acontece aqui, apontando nome e posição. Devolve null
+// quando está tudo certo.
+function erroComprovantesConjuntos(escolhidos) {
+  const problemas = [];
+  // Mesmo limite do servidor: `adicionarConjunto` já barra, isto é a rede de
+  // segurança de uma lista montada por outro caminho (restaurada de um bolão).
+  if (escolhidos.length > MAX_CONJUNTOS_POR_APLICACAO) {
+    problemas.push(`Escolha no máximo ${MAX_CONJUNTOS_POR_APLICACAO} conjuntos por vez (há ${escolhidos.length}).`);
+  }
+  escolhidos.forEach((item, i) => {
+    const nome = conjuntoPorId(item.id)?.nome || 'conjunto';
+    const rotulo = `${i + 1}. "${nome}"`;
+    if (item.comprovante_data && !/^\d{4}-\d{2}-\d{2}$/.test(item.comprovante_data)) {
+      problemas.push(`${rotulo}: comprovante_data deve estar no formato AAAA-MM-DD.`);
+    }
+    if (item.comprovante_horario && !/^\d{2}:\d{2}$/.test(item.comprovante_horario)) {
+      problemas.push(`${rotulo}: comprovante_horario deve estar no formato HH:MM.`);
+    }
+  });
+  return problemas.length ? problemas.join(' ') : null;
+}
+
+async function prepararSeletorConjuntos(prefixo = 'nb', iniciais = null) {
   if (!conjuntosCache.length) await carregarConjuntos();
-  atualizarSeletorConjuntos(prefixo);
+  atualizarSeletorConjuntos(prefixo, iniciais);
 }
 
 // Chama o endpoint e, no 409, pergunta o que fazer com os jogos repetidos.
@@ -3317,10 +4310,13 @@ async function prepararSeletorConjuntos(prefixo = 'nb') {
 // `origem` muda só a mensagem de falha: vindo da criação, o formulário já foi
 // limpo e é preciso dizer onde refazer; vindo do modal 🎱 Jogos, o organizador
 // já está exatamente onde refazer e os jogos dele continuam intactos.
-async function aplicarConjuntosAoBolao(bolaoId, ids, origem = 'criacao') {
-  if (!ids.length) return true;
+async function aplicarConjuntosAoBolao(bolaoId, conjuntos, origem = 'criacao') {
+  if (!conjuntos.length) return true;
 
-  let res = await api.post(`/boloes/${bolaoId}/jogos/conjuntos`, { conjunto_ids: ids });
+  // A MESMA lista nas duas chamadas, montada uma vez só: se o reenvio perdesse
+  // os comprovantes, as apostas seriam gravadas sem prova em silêncio.
+  const corpo = { conjuntos };
+  let res = await api.post(`/boloes/${bolaoId}/jogos/conjuntos`, corpo);
   if (res.error?.status === 409 && res.error.body?.duplicados) {
     const dups = res.error.body.duplicados;
     const lista = dups
@@ -3331,7 +4327,7 @@ async function aplicarConjuntosAoBolao(bolaoId, ids, origem = 'criacao') {
       `OK remove os repetidos. Cancelar mantém todos como estão.`
     );
     res = await api.post(`/boloes/${bolaoId}/jogos/conjuntos`, {
-      conjunto_ids: ids, duplicados: remover ? 'remover' : 'manter',
+      ...corpo, duplicados: remover ? 'remover' : 'manter',
     });
   }
   if (res.error) {

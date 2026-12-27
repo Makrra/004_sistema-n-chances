@@ -135,6 +135,24 @@ export function serializeEstrategia(row) {
   };
 }
 
+// Uma aposta registrada do bolão, para a página pública. Devolve SÓ os três
+// campos de comprovante: a tabela guarda o conjunto de origem, mas nome e id de
+// conjunto nunca chegam ao público. Há teste-sentinela sobre isto.
+export function serializeAposta(row) {
+  return {
+    comprovante_numero: row.comprovante_numero,
+    comprovante_data: row.comprovante_data,
+    comprovante_horario: row.comprovante_horario,
+  };
+}
+
+// A mesma aposta para o admin (atrás do Cloudflare Access), com o conjunto de
+// origem e a `ordem` — a chave pela qual a tela corrige o comprovante
+// (PATCH /boloes/:id/apostas/:ordem/comprovante). NUNCA usar em rota pública.
+export function serializeApostaAdmin(row) {
+  return { ...serializeAposta(row), ordem: row.ordem, conjunto_id: row.conjunto_id ?? null };
+}
+
 export function serializeJogo(row, dezenasSorteadas = null) {
   const dezenas = JSON.parse(row.dezenas);
   const out = { id: row.id, bolao_id: row.bolao_id, ordem: row.ordem, dezenas };
@@ -203,6 +221,17 @@ export function serializeConjunto(row, itens = null) {
       tipo: row.estrategia_tipo,
       dezenas_base: row.estrategia_dezenas_base ? JSON.parse(row.estrategia_dezenas_base) : null,
       descricao: row.estrategia_descricao,
+      // Campos do desdobramento (migração 0015). Vêm sempre, nulos nos outros
+      // tipos, para a tela não precisar de dois formatos de resposta.
+      // PRIVACIDADE: serializeConjunto só é usado pelas rotas /api/conjuntos
+      // (admin, atrás do Cloudflare Access). A página pública serializa
+      // apostas por outro caminho e não pode ganhar nada daqui — ver os
+      // testes-sentinela em test/publico-apostas.test.js.
+      universo: row.estrategia_universo ?? null,
+      dezenas_por_jogo: row.estrategia_dezenas_por_jogo ?? null,
+      jogos_totais: row.estrategia_jogos_totais ?? null,
+      garante_acertos: row.estrategia_garante_acertos ?? null,
+      acertos_necessarios: row.estrategia_acertos_necessarios ?? null,
     },
     observacao: row.observacao,
     arquivado_em: row.arquivado_em,

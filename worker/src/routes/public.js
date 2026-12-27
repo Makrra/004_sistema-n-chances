@@ -6,7 +6,7 @@
 // de participação/pagamento. Só o conteúdo do concurso (ver seção 9.2/10).
 import { ApiError } from '../lib/errors.js';
 import { json } from '../lib/http.js';
-import { serializeEstrategia, serializeJogo, serializeResultado, serializePublicoResumo } from '../lib/serializers.js';
+import { serializeAposta, serializeEstrategia, serializeJogo, serializeResultado, serializePublicoResumo } from '../lib/serializers.js';
 
 // GET /api/public/boloes — home pública (UC11): lista os bolões relevantes,
 // do sorteio mais próximo pro mais antigo. Critério da seção 9.1: ABERTO,
@@ -24,16 +24,33 @@ export async function listPublico(env) {
 }
 
 // GET /api/public/boloes/:codigo — detalhe do bolão (UC08-UC10): estratégia,
-// jogos (com acertos já calculados, se houver resultado) e resultado
-// detalhado do sorteio.
+// jogos (com acertos já calculados, se houver resultado), resultado
+// detalhado do sorteio e os comprovantes das apostas registradas.
 export async function detailPublico(env, codigo) {
   const bolao = await env.DB.prepare(`SELECT * FROM boloes WHERE codigo=?`).bind(codigo).first();
   if (!bolao) throw new ApiError(404, 'Bolão não encontrado.');
 
-  const [estrategiaRow, jogosRes, resultadoRow] = await Promise.all([
+  const [estrategiaRow, jogosRes, resultadoRow, apostasRes] = await Promise.all([
     env.DB.prepare(`SELECT * FROM bolao_estrategias WHERE bolao_id=?`).bind(bolao.id).first(),
     env.DB.prepare(`SELECT * FROM jogos WHERE bolao_id=? ORDER BY ordem`).bind(bolao.id).all(),
     env.DB.prepare(`SELECT * FROM resultados_sorteio WHERE bolao_id=?`).bind(bolao.id).first(),
+    // Colunas nomeadas de propósito: conjunto_id não sai do banco nesta rota.
+    //
+    // Só as apostas que têm algo a provar. Todo conjunto aplicado vira aposta
+    // (ver `aplicarConjuntos`), inclusive sem comprovante nenhum — essa linha
+    // existe para o organizador poder corrigir o comprovante depois, e não tem
+    // nada a exibir aqui. Sem este filtro a página mostraria item em branco sob
+    // "Apostas registradas", e um bolão só com apostas sem comprovante ainda
+    // esconderia o comprovante legado da estratégia.
+    env.DB.prepare(`
+      SELECT ordem, comprovante_numero, comprovante_data, comprovante_horario
+      FROM bolao_apostas
+      WHERE bolao_id=?
+        AND (comprovante_numero IS NOT NULL
+          OR comprovante_data IS NOT NULL
+          OR comprovante_horario IS NOT NULL)
+      ORDER BY ordem
+    `).bind(bolao.id).all(),
   ]);
 
   const resultado = serializeResultado(resultadoRow);
@@ -48,5 +65,6 @@ export async function detailPublico(env, codigo) {
     estrategia: serializeEstrategia(estrategiaRow),
     jogos,
     resultado,
+    apostas: apostasRes.results.map(serializeAposta),
   });
 }
