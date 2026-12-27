@@ -155,29 +155,6 @@ async function enviarEmail(env, assunto, html) {
   }
 }
 
-function montarTextoTelegram(assunto, { itens, falhas }) {
-  const linhas = itens
-    .filter((i) => i.valorEstimadoProximo >= i.valorMinimo)
-    .map((i) => `🎉 <b>${i.nome}</b>: ${moeda(i.valorEstimadoProximo)} (mín. ${moeda(i.valorMinimo)}) — sorteio ${i.dataProximoConcurso}`);
-  const erros = falhas.map((f) => `⚠️ ${f.loteria}: ${f.erro}`);
-  return [`<b>${assunto}</b>`, '', ...linhas, ...(erros.length ? ['', ...erros] : [])].join('\n');
-}
-
-async function enviarTelegram(env, texto) {
-  const resposta = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      chat_id: env.TELEGRAM_CHAT_ID,
-      text: texto,
-      parse_mode: 'HTML',
-    }),
-  });
-  if (!resposta.ok) {
-    throw new Error(`Telegram ${resposta.status}: ${await resposta.text()}`);
-  }
-}
-
 export async function enviarResumoAcumulados(env) {
   const dados = await coletar();
   const { itens, falhas } = dados;
@@ -188,21 +165,9 @@ export async function enviarResumoAcumulados(env) {
   else if (!itens.length) assunto = '⚠️ Falha ao consultar as loterias hoje';
   else assunto = 'Loterias: nenhuma acima do parâmetro hoje';
 
-  const canais = [{ nome: 'email', enviar: () => enviarEmail(env, assunto, montarHtml(dados)) }];
-  if (env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID) {
-    canais.push({ nome: 'telegram', enviar: () => enviarTelegram(env, montarTextoTelegram(assunto, dados)) });
-  }
-
-  const resultados = await Promise.allSettled(canais.map((c) => c.enviar()));
-  const envio = {};
-  resultados.forEach((r, i) => {
-    envio[canais[i].nome] = r.status === 'fulfilled' ? 'ok' : r.reason.message;
-  });
+  await enviarEmail(env, assunto, montarHtml(dados));
 
   const fontes = Object.fromEntries(itens.map((i) => [i.slug, i.fonte]));
-  console.log(`Resumo "${assunto}":`, JSON.stringify({ envio, fontes }));
-  if (resultados.every((r) => r.status === 'rejected')) {
-    throw new Error(`Nenhum canal enviou: ${JSON.stringify(envio)}`);
-  }
-  return { assunto, consultadas: itens.length, falhas, envio, fontes };
+  console.log(`Resumo enviado: "${assunto}"`, JSON.stringify(fontes));
+  return { assunto, consultadas: itens.length, falhas, fontes };
 }
