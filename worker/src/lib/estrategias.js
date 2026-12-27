@@ -61,14 +61,31 @@ export function versaoDoNome(nome) {
   return achado ? Number(achado[1]) : null;
 }
 
-// Próxima versão de uma loteria: o MAIOR `v` já usado nela + 1 — e não a
-// quantidade de conjuntos. A diferença é o ponto todo: contando conjuntos,
-// arquivar ou apagar um faria o número voltar atrás e colidir com um nome que
-// ainda existe. Por isso a conta inclui os arquivados, e nomes sem versão
-// simplesmente não entram nela.
-export function proximaVersaoConjunto(nomes) {
+// O que vem ANTES do `_v{n}` final: `MS-DES_22x6x101_4em5_v7` →
+// `MS-DES_22x6x101_4em5`. Null quando o nome não tem versão (digitado à mão,
+// importado, ou do formato antigo `MS-DESD-22-6-101-4em5`).
+//
+// É este prefixo que identifica "a mesma estratégia": mesma loteria, mesmo
+// tipo e, no desdobramento, os mesmos números.
+export function prefixoDoNome(nome) {
+  const texto = String(nome == null ? '' : nome);
+  const achado = RE_VERSAO_NOME.exec(texto);
+  return achado ? texto.slice(0, achado.index) : null;
+}
+
+// Próxima versão DE UMA ESTRATÉGIA: o MAIOR `v` já usado por nomes com o mesmo
+// prefixo + 1. Cada configuração tem sua própria sequência, então o primeiro
+// TERCEIROS de uma loteria é `_v1` mesmo que ela já tenha dez desdobramentos —
+// antes a conta era por loteria inteira e ele herdava o contador dos outros.
+//
+// É o maior + 1, e não a quantidade de conjuntos: contando conjuntos, arquivar
+// ou apagar um faria o número voltar atrás e colidir com um nome que ainda
+// existe. Por isso a conta inclui os arquivados, e nomes sem versão não entram
+// nela. Sem `prefixo`, nenhum nome casa e o resultado é 1.
+export function proximaVersaoConjunto(nomes, prefixo = null) {
   let maior = 0;
   for (const nome of nomes) {
+    if (prefixoDoNome(nome) !== prefixo) continue;
     const v = versaoDoNome(nome);
     if (v != null && v > maior) maior = v;
   }
@@ -102,6 +119,13 @@ export function proximaVersaoConjunto(nomes) {
 // resolverNome em routes/conjuntos.js. O default 1 serve ao primeiro conjunto
 // de uma loteria e a quem só quer ver o formato.
 export function nomeAutomaticoConjunto(loteria, tipo, desdobramento = {}, versao = 1) {
+  return `${prefixoAutomaticoConjunto(loteria, tipo, desdobramento)}_v${versao}`;
+}
+
+// O nome sem o `_v{n}`: é o que identifica a estratégia para contar a versão.
+// Existe separado porque a versão depende dele — montar o nome e depois cortar
+// o sufixo seria dar a volta pelo resultado para achar a própria entrada.
+export function prefixoAutomaticoConjunto(loteria, tipo, desdobramento = {}) {
   const blocos = [`${SIGLA_LOTERIA[loteria] || 'OT'}-${TIPO_ABREVIADO[tipo] || tipo}`];
   if (tipo === TIPO_COM_DESDOBRAMENTO) {
     const { universo, dezenasPorJogo, jogosTotais, garanteAcertos, acertosNecessarios } = desdobramento;
@@ -111,6 +135,5 @@ export function nomeAutomaticoConjunto(loteria, tipo, desdobramento = {}, versao
       blocos.push(`${garanteAcertos}em${acertosNecessarios}`);
     }
   }
-  blocos.push(`v${versao}`);
   return blocos.join('_');
 }

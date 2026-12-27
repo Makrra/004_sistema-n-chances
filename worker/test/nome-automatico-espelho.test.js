@@ -22,7 +22,8 @@ import { describe, it, expect } from 'vitest';
 // tem acesso ao sistema de arquivos.
 import HTML from '../public/index.html?raw';
 import {
-  nomeAutomaticoConjunto, proximaVersaoConjunto, versaoDoNome, TIPOS_ESTRATEGIA,
+  nomeAutomaticoConjunto, prefixoAutomaticoConjunto, prefixoDoNome,
+  proximaVersaoConjunto, versaoDoNome, TIPOS_ESTRATEGIA,
 } from '../src/lib/estrategias.js';
 import { SIGLA_LOTERIA } from '../src/lib/negocio.js';
 
@@ -32,8 +33,10 @@ const TRECHOS = {
   siglas: /const SIGLA_LOTERIA_ADMIN = \{[\s\S]*?\n\};/,
   tipos: /const TIPO_ABREVIADO_ADMIN = \{[\s\S]*?\n\};/,
   // Espelho da conta do `_v{n}`: a regex e as duas funções, em bloco.
-  versoes: /const RE_VERSAO_NOME_ADMIN = [\s\S]*?\nfunction proximaVersaoConjuntoAdmin\(nomes\) \{[\s\S]*?\n\}/,
+  // Espelho da conta do `_v{n}`: a regex e as tres funcoes, em bloco.
+  versoes: /const RE_VERSAO_NOME_ADMIN = [\s\S]*?\nfunction proximaVersaoConjuntoAdmin\(nomes, prefixo = null\) \{[\s\S]*?\n\}/,
   funcao: /function nomeAutomaticoConjuntoAdmin\(loteria, tipo, d = \{\}, versao = 1\) \{[\s\S]*?\n\}/,
+  prefixo: /function prefixoAutomaticoConjuntoAdmin\(loteria, tipo, d = \{\}\) \{[\s\S]*?\n\}/,
 };
 
 function extrairEspelho() {
@@ -49,7 +52,7 @@ function extrairEspelho() {
     return achado[0];
   });
   // eslint-disable-next-line no-new-func
-  return new Function(`${partes.join('\n')}\nreturn { nomeAutomaticoConjuntoAdmin, versaoDoNomeAdmin, proximaVersaoConjuntoAdmin };`)();
+  return new Function(`${partes.join('\n')}\nreturn { nomeAutomaticoConjuntoAdmin, prefixoAutomaticoConjuntoAdmin, versaoDoNomeAdmin, prefixoDoNomeAdmin, proximaVersaoConjuntoAdmin };`)();
 }
 
 describe('o nome automático da tela espelha o do servidor', () => {
@@ -60,6 +63,8 @@ describe('o nome automático da tela espelha o do servidor', () => {
     expect(typeof nomeAdmin).toBe('function');
     expect(typeof espelho.versaoDoNomeAdmin).toBe('function');
     expect(typeof espelho.proximaVersaoConjuntoAdmin).toBe('function');
+    expect(typeof espelho.prefixoDoNomeAdmin).toBe('function');
+    expect(typeof espelho.prefixoAutomaticoConjuntoAdmin).toBe('function');
     // Prova que é a função certa, e não qualquer coisa que devolva string:
     expect(nomeAdmin('mega-sena', 'DESDOBRAMENTO', {
       universo: 22, dezenas_por_jogo: 6, jogos_totais: 101,
@@ -138,11 +143,21 @@ describe('o nome automático da tela espelha o do servidor', () => {
       ['MS-SIM_v3-2'],
       ['MS-SIM_v12', 'MS-SIM_v2'],
     ];
+    // Cada lista e conferida contra VARIOS prefixos, inclusive um que nao
+    // existe nela e o null (nome sem versao): a conta e por prefixo agora, e
+    // comparar so com o default esconderia justamente a divergencia nova.
+    const PREFIXOS = [
+      null, 'MS-SIM', 'MS-DES', 'MS-TER', 'MS-DES_22x6x101_4em5', 'MS-DES_30x6x200_5em6',
+    ];
     for (const nomes of LISTAS) {
-      expect(espelho.proximaVersaoConjuntoAdmin(nomes)).toBe(proximaVersaoConjunto(nomes));
+      for (const prefixo of PREFIXOS) {
+        expect(espelho.proximaVersaoConjuntoAdmin(nomes, prefixo))
+          .toBe(proximaVersaoConjunto(nomes, prefixo));
+      }
     }
     for (const nome of LISTAS.flat().concat(['', 'MS-SIM_vX'])) {
       expect(espelho.versaoDoNomeAdmin(nome)).toBe(versaoDoNome(nome));
+      expect(espelho.prefixoDoNomeAdmin(nome)).toBe(prefixoDoNome(nome));
     }
   });
 

@@ -8,7 +8,8 @@ import { LOTERIAS, regrasLoteria, validarJogo } from '../lib/loterias.js';
 import { serializeConjunto } from '../lib/serializers.js';
 import {
   TIPOS_ESTRATEGIA, TIPO_SEM_DEZENAS_BASE, TIPO_COM_DESDOBRAMENTO,
-  CAMPOS_DESDOBRAMENTO, nomeAutomaticoConjunto, proximaVersaoConjunto, versaoDoNome,
+  CAMPOS_DESDOBRAMENTO, nomeAutomaticoConjunto, prefixoAutomaticoConjunto,
+  prefixoDoNome, proximaVersaoConjunto, versaoDoNome,
 } from '../lib/estrategias.js';
 import { planJogosRepetidos, lerDuplicados } from '../lib/conjuntos.js';
 
@@ -188,18 +189,21 @@ async function getConjuntoOrThrow(env, id) {
 // com o nome que o organizador já conhece: nada é renomeado retroativamente.
 //
 // AUTOMÁTICO: o servidor monta o nome a partir da loteria, do tipo, dos números
-// do desdobramento e de uma versão `_v{n}` sequencial POR LOTERIA.
+// do desdobramento e de uma versão `_v{n}` sequencial POR ESTRATÉGIA — isto é,
+// por prefixo do nome. Cada configuração tem sua própria contagem, então o
+// primeiro TERCEIROS de uma loteria é `_v1` mesmo que ela já tenha dez
+// desdobramentos.
 //
-//  - criando: a versão é a próxima da loteria, ou seja o maior `v` já usado
-//    nela + 1, contando também os arquivados (ver proximaVersaoConjunto). Nunca
-//    a quantidade de conjuntos: assim apagar ou arquivar um não faz o número
+//  - criando: a versão é o maior `v` já usado por nomes do MESMO prefixo + 1,
+//    contando também os arquivados (ver proximaVersaoConjunto). Nunca a
+//    quantidade de conjuntos: assim apagar ou arquivar um não faz o número
 //    voltar atrás e bater num nome que ainda existe.
-//  - editando: a versão do próprio conjunto é PRESERVADA (muda só o resto do
-//    nome, que acompanha os números novos), senão o nome mudaria a cada edição.
-//    Duas exceções caem na versão nova, porque não há versão a preservar: nome
-//    antigo sem `_v` e troca de loteria na edição (o `v` de uma loteria não vale
-//    na outra — a consulta abaixo é por loteria, então o conjunto nem aparece
-//    nela e o `else` resolve).
+//  - editando: a versão é PRESERVADA enquanto o prefixo não muda (o conjunto
+//    continua sendo a mesma estratégia), senão o nome mudaria a cada edição.
+//    Três casos caem na versão nova: nome antigo sem `_v`, troca de loteria (o
+//    `v` de uma não vale na outra — a consulta abaixo é por loteria, então o
+//    conjunto nem aparece nela) e mudança de tipo ou dos números, que muda o
+//    prefixo e portanto a sequência.
 //
 // O `_v{n}` garante a unicidade no caminho normal, mas não manda em nome
 // digitado à mão nem em dado importado: se mesmo assim o nome final já existir
@@ -211,11 +215,19 @@ async function resolverNome(env, dados, idAtual = null) {
   const { results } = await env.DB.prepare(
     `SELECT id, nome FROM conjuntos_jogos WHERE loteria=?`
   ).bind(dados.loteria).all();
+  const prefixo = prefixoAutomaticoConjunto(dados.loteria, dados.tipo, dados.desdobramento);
   const atual = idAtual ? results.find(r => r.id === idAtual) : null;
-  const versaoAtual = atual ? versaoDoNome(atual.nome) : null;
+  // Preservar a versão só vale enquanto o conjunto continua sendo A MESMA
+  // estratégia. Mudar os números do desdobramento muda o prefixo, e com ele a
+  // sequência: carregar o `v` antigo para a sequência nova daria um número que
+  // não é dela (um `_v7` onde não existe `_v1`) e poderia bater num nome que já
+  // existe. Nesse caso a versão é recalculada para o prefixo novo.
+  const versaoAtual = atual && prefixoDoNome(atual.nome) === prefixo
+    ? versaoDoNome(atual.nome)
+    : null;
   const versao = versaoAtual != null
     ? versaoAtual
-    : proximaVersaoConjunto(results.map(r => r.nome));
+    : proximaVersaoConjunto(results.map(r => r.nome), prefixo);
   const base = nomeAutomaticoConjunto(dados.loteria, dados.tipo, dados.desdobramento, versao);
   const usados = new Set(results.filter(r => r.id !== idAtual).map(r => r.nome));
   if (!usados.has(base)) return base;
