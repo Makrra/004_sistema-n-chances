@@ -1023,7 +1023,7 @@ function textoCompartilhamentoBolao(b, linkPublico) {
 
 *${dataLinha}*
 
-Concurso: *${b.concurso ?? '—'}*
+${b.codigo ? `Código: *${b.codigo}*\n\n` : ''}Concurso: *${b.concurso ?? '—'}*
 Prêmio: *${b.premio_estimado || '—'}* 💰
 Quant Cotas: *${b.quantidade_cotas ?? '—'} cotistas*
 
@@ -2770,7 +2770,7 @@ async function abrirOfertas(bolaoId) {
         <code>{{data_sorteio}}</code> <code>{{premio}}</code> <code>{{jogos}}</code>
         <code>{{valor_meia}}</code> <code>{{valor_inteira}}</code>
         <code>{{premiacao_meia}}</code> <code>{{premiacao_inteira}}</code>
-        <code>{{cotas_restantes}}</code> <code>{{saldo}}</code> <code>{{link}}</code><br>
+        <code>{{cotas_restantes}}</code> <code>{{saldo}}</code> <code>{{codigo}}</code> <code>{{link}}</code><br>
         Trechos entre <code>{{#campo}}</code> e <code>{{/campo}}</code> só aparecem quando o dado existe
         (ex.: <code>{{#saldo}}</code> some para quem não tem saldo; as premiações somem se o bolão
         não tiver <em>Prêmio estimado (valor)</em> e nº de cotas preenchidos).
@@ -2871,6 +2871,7 @@ function montarMensagemOferta(candidato) {
     premiacao_meia: premiacaoMeia,
     premiacao_inteira: premiacaoInteira,
     jogos,
+    codigo: b.codigo || '',
     cotas_restantes: ofertaCotasRestantes != null ? ofertaCotasRestantes : '',
     saldo: fmtMoeda(candidato.saldo),
     link: linkPublico,
@@ -2881,6 +2882,7 @@ function montarMensagemOferta(candidato) {
     premiacao_inteira: !!premiacaoInteira,
     premiacao: !!premiacaoInteira,   // envolve a ressalva sobre o valor estimado
     jogos: !!jogos,
+    codigo: !!b.codigo,
     cotas_restantes: ofertaCotasRestantes != null,
   };
   return aplicarTemplate(document.getElementById('oferta-template').value, valores, presentes);
