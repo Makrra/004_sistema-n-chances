@@ -4,6 +4,7 @@ import { nowIso, newId } from '../lib/ids.js';
 import { toCentavos, fromCentavos } from '../lib/money.js';
 import { serializeUsuario, serializeExtrato } from '../lib/serializers.js';
 import { recomputeSaldoStmt } from '../lib/negocio.js';
+import { novoTokenAcesso } from '../lib/token.js';
 
 function normalizarTelefone(v) {
   return String(v || '').replace(/\D/g, '');
@@ -27,11 +28,24 @@ export async function create(env, request) {
 
   try {
     await env.DB.prepare(`
-      INSERT INTO usuarios (telefone, nome_completo, apelido, email, saldo_centavos, criado_em)
-      VALUES (?,?,?,?,0,?)
-    `).bind(telefone, nomeCompleto, body.apelido || null, body.email || null, nowIso()).run();
+      INSERT INTO usuarios (telefone, nome_completo, apelido, email, saldo_centavos, criado_em, token_acesso)
+      VALUES (?,?,?,?,0,?,?)
+    `).bind(telefone, nomeCompleto, body.apelido || null, body.email || null, nowIso(), novoTokenAcesso()).run();
   } catch (err) { throw classifyD1Error(err); }
   return json({ telefone }, 201);
+}
+
+// Gera um token novo para o link pessoal; o antigo deixa de funcionar na hora.
+// Usado quando o link vazou ou o participante o perdeu.
+export async function renovarToken(env, telefone) {
+  const token = novoTokenAcesso();
+  let result;
+  try {
+    result = await env.DB.prepare(`UPDATE usuarios SET token_acesso=? WHERE telefone=?`)
+      .bind(token, telefone).run();
+  } catch (err) { throw classifyD1Error(err); }
+  if (result.meta.changes === 0) throw new ApiError(404, 'Cliente não encontrado.');
+  return json({ token_acesso: token });
 }
 
 // Substitui salvarEdicaoCliente. Como telefone é PK física com FK
