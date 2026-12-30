@@ -87,6 +87,9 @@ export function serializeUsuario(row) {
     data_nascimento: row.data_nascimento,
     saldo: fromCentavos(row.saldo_centavos),
     criado_em: row.criado_em,
+    // Credencial do link pessoal: só o painel do organizador (atrás do Access)
+    // usa este serializador. NUNCA copiar este campo para um serializador público.
+    token_acesso: row.token_acesso ?? null,
   };
 }
 

@@ -176,12 +176,13 @@ Requisitos:
   `innerHTML`.
 - `<meta name="robots" content="noindex">` e `<meta name="referrer"
   content="no-referrer">`, para o token não vazar em links externos.
-- Instalável: reaproveita `manifest.json` e `sw.js`. O `sw.js` já não guarda
-  chamadas de API em cache (os dados vêm sempre da rede), então saldo e bolões
-  não ficam no aparelho. Ele guarda a página (network-first, com cache só como
-  reserva offline): isso é aceitável porque o HTML não contém dado pessoal, mas
-  `/meus-boloes/*` **não pode entrar na lista `ASSETS` de pré-cache**, para o
-  token de uma pessoa não ser gravado no cache de instalação.
+- Salvável na tela inicial, **sem** `manifest.json` e **sem** `sw.js`
+  (correção feita na implementação). O manifest do sistema tem
+  `start_url: ./index.html`, o painel do organizador; ligá-lo a esta página
+  instalaria o app errado no celular do participante. Sem manifest, "Adicionar
+  à tela inicial" cria um atalho para a URL atual, que é o link pessoal. Sem o
+  service worker, nenhum caminho de `/meus-boloes/*` nem do token vai para o
+  cache do aparelho; a página também sai com `Cache-Control: no-store`.
 
 ## 8. Lado do organizador (painel)
 
@@ -243,7 +244,6 @@ O link é uma credencial: quem o tem vê o saldo e as participações da pessoa.
 
 Seguem o padrão de `worker/test` (`vitest` com `cloudflare:test`).
 
-- **Pré-cache:** `sw.js` não lista nenhum caminho de `/meus-boloes/` em `ASSETS`.
 - **Token:** a migração preenche todos os usuários; dois usuários nunca têm o
   mesmo token; o token tem 48 caracteres hexadecimais.
 - **Cadastro:** `POST /api/usuarios` grava um token; trocar o telefone não troca

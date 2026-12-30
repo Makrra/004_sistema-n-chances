@@ -10,6 +10,7 @@ import * as jogos from './routes/jogos.js';
 import * as ofertas from './routes/ofertas.js';
 import * as conjuntos from './routes/conjuntos.js';
 import * as publico from './routes/public.js';
+import * as meusBoloes from './routes/meus-boloes.js';
 import { enviarResumoAcumulados } from './lib/acumulados.js';
 
 async function healthCheck(env) {
@@ -46,7 +47,8 @@ const routes = [
   { method: 'GET',    pattern: new URLPattern({ pathname: '/api/usuarios' }),                       handler: (env) => usuarios.list(env) },
   { method: 'POST',   pattern: new URLPattern({ pathname: '/api/usuarios' }),                       handler: (env, req) => usuarios.create(env, req) },
   { method: 'PUT',    pattern: new URLPattern({ pathname: '/api/usuarios/:telefone' }),             handler: (env, req, p) => usuarios.update(env, req, p.telefone) },
-  { method: 'GET',    pattern: new URLPattern({ pathname: '/api/usuarios/:telefone/saldo' }),       handler: (env, req, p) => usuarios.saldo(env, p.telefone) },
+  { method: 'POST',   pattern: new URLPattern({ pathname: '/api/usuarios/:telefone/token' }),       handler: (env, req, p) => usuarios.renovarToken(env, p.telefone) },
+  { method: 'GET',    pattern: new URLPattern({ pathname: '/api/usuarios/:telefone/saldo' }),      handler: (env, req, p) => usuarios.saldo(env, p.telefone) },
   { method: 'GET',    pattern: new URLPattern({ pathname: '/api/usuarios/:telefone/extrato' }),     handler: (env, req, p) => usuarios.extratoDe(env, p.telefone) },
   { method: 'POST',   pattern: new URLPattern({ pathname: '/api/usuarios/:telefone/extrato' }),     handler: (env, req, p) => usuarios.criarLancamento(env, req, p.telefone) },
 
@@ -91,9 +93,13 @@ const routes = [
   // /jogos_e_resultado/*).
   { method: 'GET',    pattern: new URLPattern({ pathname: '/api/public/boloes' }),                  handler: (env) => publico.listPublico(env) },
   { method: 'GET',    pattern: new URLPattern({ pathname: '/api/public/boloes/:codigo' }),          handler: (env, req, p) => publico.detailPublico(env, p.codigo) },
+  // Link pessoal: a única rota pública que devolve dados de UMA pessoa, por
+  // token secreto (ver o cabeçalho de routes/meus-boloes.js).
+  { method: 'GET',    pattern: new URLPattern({ pathname: '/api/public/meus-boloes/:token' }),      handler: (env, req, p) => meusBoloes.meusBoloes(env, p.token) },
 ];
 
 const ROTA_PUBLICA = '/jogos_e_resultado';
+const ROTA_MEUS_BOLOES = '/meus-boloes';
 
 export default {
   async fetch(request, env) {
@@ -112,6 +118,21 @@ export default {
       const assetUrl = new URL(request.url);
       assetUrl.pathname = '/jogos-e-resultado.html';
       return env.ASSETS.fetch(new Request(assetUrl, request));
+    }
+
+    // Página do link pessoal (/meus-boloes/:token): bundle estático próprio,
+    // servido aqui pelo mesmo motivo da página pública acima. O token é lido
+    // do location.pathname no navegador; o HTML em si não tem dado pessoal.
+    if (url.pathname === ROTA_MEUS_BOLOES || url.pathname.startsWith(ROTA_MEUS_BOLOES + '/')) {
+      const assetUrl = new URL(request.url);
+      assetUrl.pathname = '/meus-boloes.html';
+      const res = await env.ASSETS.fetch(new Request(assetUrl, request));
+      // Sem cache e fora dos buscadores: a URL carrega o token de uma pessoa.
+      const resposta = new Response(res.body, res);
+      resposta.headers.set('Cache-Control', 'no-store');
+      resposta.headers.set('X-Robots-Tag', 'noindex, nofollow');
+      resposta.headers.set('Referrer-Policy', 'no-referrer');
+      return resposta;
     }
 
     if (!url.pathname.startsWith('/api/')) {

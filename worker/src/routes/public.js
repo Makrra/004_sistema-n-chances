@@ -4,6 +4,11 @@
 //
 // Regra de ouro destas rotas: NUNCA retornar telefone, nome ou qualquer dado
 // de participação/pagamento. Só o conteúdo do concurso (ver seção 9.2/10).
+//
+// ÚNICA EXCEÇÃO: /api/public/meus-boloes/:token, em routes/meus-boloes.js, que
+// devolve os dados de UMA pessoa a quem apresenta o token secreto dela. Ela vive
+// em arquivo próprio justamente para esta regra continuar valendo, sem ressalva,
+// para tudo que está neste arquivo.
 import { ApiError } from '../lib/errors.js';
 import { json } from '../lib/http.js';
 import { serializeAposta, serializeEstrategia, serializeJogo, serializeResultado, serializePublicoResumo } from '../lib/serializers.js';

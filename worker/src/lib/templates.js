@@ -3,7 +3,7 @@
 // salvo pelo organizador sempre tem precedência; o padrão é o que aparece na
 // primeira vez e o que o botão "Restaurar padrão" devolve.
 
-export const CHAVES_TEMPLATE = ['oferta_bolao'];
+export const CHAVES_TEMPLATE = ['oferta_bolao', 'link_pessoal'];
 
 // Oferta pessoal de um bolão ABERTO para quem ainda não comprou cota nele.
 // Diferente do texto de divulgação em grupo (textoCompartilhamentoBolao, no
@@ -55,6 +55,28 @@ Obs.: A divisão da premiação é um valor estimado e toma como base a quantida
 
 *Joguem com consciência.*`;
 
+// Envio do link pessoal "Meus bolões" (docs/superpowers/specs/
+// 2026-12-29-link-pessoal-meus-boloes-design.md, seção 9). Mensagem 1-a-1,
+// mandada uma vez a cada participante. Placeholders: {{nome}} {{link}}.
+export const TEMPLATE_LINK_PESSOAL = `Olá, {{nome}}! 👋
+
+Criei um link só seu para você acompanhar tudo sem precisar me perguntar:
+
+🔗 {{link}}
+
+Ali você vê:
+• os bolões em que você está participando
+• a data do sorteio e se o seu pagamento foi confirmado
+• os jogos e o resultado
+• o seu saldo (fica escondido até você tocar em "Mostrar")
+
+⚠️ Este link é *exclusivo seu*: ninguém mais tem um igual. Por isso, não encaminhe nem compartilhe com outras pessoas, porque quem abrir o link enxerga as suas informações.
+
+Dica: abra o link e use a opção "Adicionar à tela inicial" do navegador. Assim ele vira um ícone no seu celular e abre com um toque.
+
+Se perder o link ou achar que alguém teve acesso a ele, é só me avisar que eu gero outro e o antigo deixa de funcionar.`;
+
 export const TEMPLATES_PADRAO = {
   oferta_bolao: TEMPLATE_OFERTA_BOLAO,
+  link_pessoal: TEMPLATE_LINK_PESSOAL,
 };

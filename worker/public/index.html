@@ -861,6 +861,15 @@ select.form-control option { background: var(--bg); }
       <label class="form-label">E-mail</label>
       <input class="form-control" id="ec-email" type="email" placeholder="Opcional">
     </div>
+    <div class="form-group" style="border-top:1px solid var(--border);padding-top:12px">
+      <label class="form-label">Link pessoal (Meus bolões)</label>
+      <div style="font-size:.72rem;color:var(--muted);margin-bottom:8px">Link secreto só deste cliente: mostra os bolões ativos e o saldo dele. Quem tiver o link vê essas informações — envie só para ele.</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button type="button" class="btn btn-sm" style="background:var(--accent2);color:var(--info)" onclick="copiarLinkPessoal()">Copiar link</button>
+        <button type="button" class="btn btn-sm" style="background:#25D366;color:#fff" onclick="enviarLinkPessoal()">Enviar pelo WhatsApp</button>
+        <button type="button" class="btn btn-sm" style="background:var(--border);color:var(--muted)" onclick="gerarNovoLinkPessoal()">Gerar novo link</button>
+      </div>
+    </div>
     <button class="btn btn-primary btn-block" onclick="salvarEdicaoCliente()">Salvar</button>
     <div style="height:10px"></div>
     <button class="btn btn-block" style="background:var(--border);color:var(--muted)" onclick="closeModal('modal-editar-cliente')">Cancelar</button>
@@ -3187,7 +3196,62 @@ function abrirEditarCliente(telefone) {
   document.getElementById('ec-apelido').value = c.apelido || '';
   document.getElementById('ec-telefone').value = c.telefone || '';
   document.getElementById('ec-email').value = c.email || '';
+  carregarTemplateLinkPessoal();
   openModal('modal-editar-cliente');
+}
+
+// ---- Link pessoal "Meus bolões" (docs/superpowers/specs/2026-12-29-link-pessoal-meus-boloes-design.md)
+// O texto do template é buscado ao abrir o modal, e não no clique, porque o
+// window.open do WhatsApp precisa acontecer direto no handler do clique (um
+// await antes faria o navegador tratá-lo como popup e bloquear).
+let templateLinkPessoal = null;
+async function carregarTemplateLinkPessoal() {
+  templateLinkPessoal = null;
+  const { data } = await api.get('/templates/link_pessoal');
+  if (data) templateLinkPessoal = data.corpo;
+}
+
+function clienteDoModalEdicao() {
+  const tel = document.getElementById('ec-telefone-original').value;
+  return allClientes.find(x => x.telefone === tel);
+}
+
+function urlLinkPessoal(c) {
+  return c && c.token_acesso ? `${location.origin}/meus-boloes/${c.token_acesso}` : null;
+}
+
+async function copiarLinkPessoal() {
+  const url = urlLinkPessoal(clienteDoModalEdicao());
+  if (!url) { toast('Este cliente ainda não tem link. Use "Gerar novo link".', true); return; }
+  try {
+    await navigator.clipboard.writeText(url);
+    toast('Link copiado!');
+  } catch {
+    toast('Não consegui copiar automaticamente.', true);
+  }
+}
+
+function enviarLinkPessoal() {
+  const c = clienteDoModalEdicao();
+  const url = urlLinkPessoal(c);
+  if (!url) { toast('Este cliente ainda não tem link. Use "Gerar novo link".', true); return; }
+  if (!templateLinkPessoal) { toast('O texto da mensagem ainda está carregando. Tente de novo.', true); return; }
+  const primeiroNome = (c.apelido || c.nome_completo || '').trim().split(/\s+/)[0];
+  const mensagem = aplicarTemplate(templateLinkPessoal, { nome: primeiroNome, link: url });
+  window.open(`https://wa.me/${c.telefone}?text=${encodeURIComponent(mensagem)}`, '_blank');
+}
+
+async function gerarNovoLinkPessoal() {
+  const c = clienteDoModalEdicao();
+  if (!c) return;
+  const aviso = c.token_acesso
+    ? 'O link atual deste cliente deixará de funcionar. Gerar um novo?'
+    : 'Gerar o link pessoal deste cliente?';
+  if (!confirm(aviso)) return;
+  const { data, error } = await api.post(`/usuarios/${c.telefone}/token`, {});
+  if (error) { toast('Erro: ' + error.message, true); return; }
+  c.token_acesso = data.token_acesso;
+  toast('Novo link gerado!');
 }
 
 async function salvarEdicaoCliente() {
