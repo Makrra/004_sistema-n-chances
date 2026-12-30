@@ -13,16 +13,19 @@ export const CHAVES_TEMPLATE = ['oferta_bolao', 'link_pessoal'];
 // Placeholders suportados (ver aplicarTemplate no index.html):
 //   {{nome}} {{titulo}} {{concurso}} {{data_sorteio}} {{premio}}
 //   {{valor_meia}} {{valor_inteira}} {{premiacao_meia}} {{premiacao_inteira}}
-//   {{jogos}} {{cotas_restantes}} {{saldo}} {{link}}
+//   {{jogos}} {{cotas_restantes}} {{saldo}} {{codigo}} {{link}}
 //
 // Blocos condicionais {{#campo}}...{{/campo}}, removidos quando o dado não
 // existe: {{#saldo}} (cliente sem saldo), {{#premiacao_meia}} /
 // {{#premiacao_inteira}} / {{#premiacao}} (bolão sem prêmio estimado numérico
 // cadastrado), {{#jogos}} (bolão sem descrição de jogos) e
-// {{#cotas_restantes}} (bolão sem quantidade de cotas definida).
+// {{#cotas_restantes}} (bolão sem quantidade de cotas definida) e {{#codigo}}
+// (bolão sem código).
 export const TEMPLATE_OFERTA_BOLAO = `Opa, {{nome}}! Tudo certo? 👋
 
 Separei uma cota pra você no *{{titulo}}*:
+{{#codigo}}Código: *{{codigo}}*
+{{/codigo}}
 
 Concurso: *{{concurso}}*
 Sorteio: *{{data_sorteio}}*
