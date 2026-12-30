@@ -73,6 +73,8 @@ body {
 .bolao-topo { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
 .bolao-titulo { font-size: 1rem; font-weight: 700; }
 .bolao-linha { font-size: 0.82rem; color: var(--muted); margin-top: 5px; }
+.bolao-codigo { font-size: 0.82rem; color: var(--muted); margin-top: 5px; }
+.bolao-codigo strong { color: var(--text); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: .5px; user-select: all; }
 .etiquetas { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
 .badge { font-size: 0.65rem; font-weight: 700; padding: 3px 9px; border-radius: 20px; text-transform: uppercase; letter-spacing: .5px; white-space: nowrap; }
 .badge-pago { background: rgba(60,151,66,.18); color: var(--green); }
@@ -230,6 +232,14 @@ function montarBolao(b) {
     el('div', { classe: 'bolao-linha', texto: `Sorteio ${fmtDataSorteio(b.data_sorteio)}` }),
     el('div', { classe: 'bolao-linha', texto: fmtCotas(b.cotas_meias) }),
   ]);
+  // O código é o que o organizador usa para identificar o bolão. Entra por
+  // textContent, e só se tiver o formato esperado.
+  if (b.codigo && FORMATO_CODIGO.test(b.codigo)) {
+    card.querySelector('.bolao-topo').after(el('div', { classe: 'bolao-codigo' }, [
+      document.createTextNode('Código: '),
+      el('strong', { texto: b.codigo }),
+    ]));
+  }
   // Sem código não há página pública para onde levar: o cartão fica sem a ação.
   if (b.codigo && FORMATO_CODIGO.test(b.codigo)) {
     card.append(el('a', {
