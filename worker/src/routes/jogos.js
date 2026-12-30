@@ -163,6 +163,20 @@ export async function putResultado(env, request, bolaoId) {
         bolaoId, JSON.stringify(dezenasSorteadas.map(Number)), dataApuracao,
         JSON.stringify(premiacoes), fonte, agora,
       ).run();
+
+      // Conjunto de terceiros é volátil: o organizador não tem domínio sobre
+      // ele e, passado o sorteio, quase nunca o usa de novo. Então, na PRIMEIRA
+      // vez que o resultado é salvo, os conjuntos TERCEIROS aplicados a este
+      // bolão são arquivados — saem das listas e do seletor, sem perder nada
+      // (dá para ver em `incluir_arquivados` e desarquivar). Só na primeira
+      // vez, de propósito: se o organizador desarquivar e depois corrigir o
+      // resultado, o conjunto não é arquivado por cima da decisão dele.
+      await env.DB.prepare(`
+        UPDATE conjuntos_jogos SET arquivado_em=?, atualizado_em=?
+        WHERE estrategia_tipo='TERCEIROS' AND arquivado_em IS NULL
+          AND id IN (SELECT conjunto_id FROM bolao_apostas
+                     WHERE bolao_id=? AND conjunto_id IS NOT NULL)
+      `).bind(agora, agora, bolaoId).run();
     }
   } catch (err) { throw classifyD1Error(err); }
 

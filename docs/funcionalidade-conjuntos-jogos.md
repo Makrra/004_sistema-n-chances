@@ -36,6 +36,14 @@ O conjunto **não tem** campos de comprovante (seção 4).
 estratégia própria a declarar, então ao escolhê-lo o campo de **dezenas-base
 some** da tela e nada é gravado nele.
 
+**Some sozinho depois do sorteio.** Conjunto de terceiros costuma ser usado uma
+vez só, então, na **primeira vez** que o resultado do sorteio é salvo num bolão,
+os conjuntos de terceiros aplicados a ele são **arquivados** automaticamente:
+saem das listas e do seletor, mas nada é apagado (aparecem em
+`incluir_arquivados` e dá para desarquivar). Só a primeira vez conta: se você
+desarquivar e depois corrigir o resultado, o conjunto não é arquivado de novo.
+Conjuntos de outros tipos nunca são arquivados assim.
+
 ## 3. Como criar um conjunto
 
 ### 3.1 Pela tela Conjuntos
