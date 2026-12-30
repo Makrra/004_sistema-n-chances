@@ -433,6 +433,23 @@ select.form-control option { background: var(--bg); }
     <div style="font-size:1rem;font-weight:700;flex:1">Conjuntos de jogos</div>
     <button class="btn btn-sm btn-primary" onclick="abrirFormConjunto()">+ Novo conjunto</button>
   </div>
+  <!-- Mesmo padrão de menus suspensos da tela Bolões; montados por renderFiltrosConjuntos() -->
+  <div class="filtros-boloes">
+    <div class="filtro-menu" id="filtro-cjloteria-wrap">
+      <button type="button" class="filtro-trigger" id="filtro-cjloteria-btn"
+              aria-haspopup="menu" aria-expanded="false" aria-controls="filtro-cjloteria-menu"
+              onclick="toggleFiltroMenu('cjloteria')"></button>
+      <div class="filtro-pop" id="filtro-cjloteria-menu" role="menu"
+           aria-label="Filtrar conjuntos por loteria" hidden></div>
+    </div>
+    <div class="filtro-menu" id="filtro-cjestrategia-wrap">
+      <button type="button" class="filtro-trigger" id="filtro-cjestrategia-btn"
+              aria-haspopup="menu" aria-expanded="false" aria-controls="filtro-cjestrategia-menu"
+              onclick="toggleFiltroMenu('cjestrategia')"></button>
+      <div class="filtro-pop" id="filtro-cjestrategia-menu" role="menu"
+           aria-label="Filtrar conjuntos por estratégia" hidden></div>
+    </div>
+  </div>
   <div id="conjuntos-lista"></div>
 </div>
 
@@ -863,10 +880,8 @@ select.form-control option { background: var(--bg); }
     </div>
     <div class="form-group" style="border-top:1px solid var(--border);padding-top:12px">
       <label class="form-label">Link pessoal (Meus bolões)</label>
-      <div style="font-size:.72rem;color:var(--muted);margin-bottom:8px">Link secreto só deste cliente: mostra os bolões ativos e o saldo dele. Quem tiver o link vê essas informações — envie só para ele.</div>
+      <div style="font-size:.72rem;color:var(--muted);margin-bottom:8px">Link secreto só deste cliente: mostra os bolões ativos e o saldo dele. Quem tiver o link vê essas informações — envie só para ele. Para copiar ou enviar o link, abra o extrato do cliente.</div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <button type="button" class="btn btn-sm" style="background:var(--accent2);color:var(--info)" onclick="copiarLinkPessoal()">Copiar link</button>
-        <button type="button" class="btn btn-sm" style="background:#25D366;color:#fff" onclick="enviarLinkPessoal()">Enviar pelo WhatsApp</button>
         <button type="button" class="btn btn-sm" style="background:var(--border);color:var(--muted)" onclick="gerarNovoLinkPessoal()">Gerar novo link</button>
       </div>
     </div>
@@ -1468,12 +1483,12 @@ function loteriasComBolao() {
 // Primeiro dropdown feito à mão neste arquivo (não havia padrão a seguir).
 // Regras: só um menu aberto por vez; fecha ao escolher, ao clicar fora e no
 // Esc; o foco volta para o botão que abriu.
-let filtroMenuAberto = null; // 'situacao' | 'loteria' | null
+let filtroMenuAberto = null; // 'situacao' | 'loteria' | 'cjloteria' | 'cjestrategia' | null
 
 function fecharFiltroMenus(devolverFoco) {
   const qualEstava = filtroMenuAberto;
   filtroMenuAberto = null;
-  for (const qual of ['situacao', 'loteria']) {
+  for (const qual of ['situacao', 'loteria', 'cjloteria', 'cjestrategia']) {
     const pop = document.getElementById('filtro-' + qual + '-menu');
     const btn = document.getElementById('filtro-' + qual + '-btn');
     if (pop) pop.hidden = true;
@@ -1766,7 +1781,7 @@ async function abrirBolao(id) {
       <button class="btn btn-primary btn-sm" onclick="abrirAddPart('${b.id}')">+ Participante</button>
       <button class="btn btn-sm" style="background:var(--green);color:#fff" onclick="abrirJogos('${b.id}')">🎱 Jogos</button>
       ${b.status === 'ABERTO' ? `<button class="btn btn-sm" style="background:#25D366;color:#fff" onclick="abrirOfertas('${b.id}')">📣 Oferecer</button>` : ''}
-      ${b.codigo ? `<button class="btn btn-sm" style="background:#25D366;color:#063" onclick="compartilharLinkWhatsApp()">Link</button>` : ''}
+      <button class="btn btn-sm" style="background:#25D366;color:#063" onclick="copiarMensagemGrupoBolao()">📋 Mensagem</button>
       ${b.status === 'ABERTO' ? `<button class="btn btn-sm" style="background:var(--yellow);color:#000" onclick="confirmarFecharBolao('${b.id}')">Fechar Bolão</button>` : ''}
       ${b.status === 'FECHADO' ? `<button class="btn btn-sm" style="background:var(--green);color:#fff" onclick="marcarSorteado('${b.id}')">Marcar Sorteado</button>` : ''}
       <button class="btn btn-sm" style="background:var(--accent2);color:var(--info)" onclick="abrirEditarBolao('${b.id}')">Editar</button>
@@ -1788,18 +1803,17 @@ async function abrirBolao(id) {
   renderParticipantesLista('todos');
 }
 
-// Botão "Link" do card do bolão. Estava no modal 🎱 Jogos como "📲 Compartilhar
-// link no WhatsApp"; o dono do produto pediu que vivesse na tela do bolão, que
-// é de onde ele divulga. Lá ficaram o campo com o link e o "Copiar mensagem
-// para o grupo". Sem código não há página pública, então o botão nem aparece —
-// mesma condição do bloco de origem. O texto vai por encodeURIComponent, como
-// antes, e por isso o título do bolão não precisa de escape à parte.
-function compartilharLinkWhatsApp() {
+// Botão "📋 Mensagem" do card do bolão: copia o texto de divulgação para colar
+// no grupo (o mesmo que o modal 🎱 Jogos tinha como "Copiar mensagem para o
+// grupo"). Sem código o texto sai com o endereço genérico da página pública.
+// Lá no modal Jogos ficou só o botão de copiar o link público.
+async function copiarMensagemGrupoBolao() {
   const b = currentBolaoData;
-  if (!b || !b.codigo) return;
-  const linkPublico = `${location.origin}/jogos_e_resultado/${b.codigo}`;
-  const texto = `Confira os jogos do bolão ${tituloBolao(b)} (${b.codigo}): ${linkPublico}`;
-  window.open(`https://wa.me/?text=${encodeURIComponent(texto)}`, '_blank', 'noopener');
+  if (!b) return;
+  const linkPublico = b.codigo ? `${location.origin}/jogos_e_resultado/${b.codigo}` : null;
+  const texto = textoCompartilhamentoBolao(b, linkPublico);
+  if (await copiarParaAreaDeTransferencia(texto)) { toast('Mensagem copiada!'); return; }
+  window.prompt('Não consegui copiar sozinho. Copie o texto abaixo (Ctrl+C):', texto);
 }
 
 // ============================================================
@@ -1950,7 +1964,7 @@ async function abrirJogos(bolaoId) {
       <label class="form-label">Link público</label>
       <input class="form-control" readonly value="${linkPublico}" onclick="this.select()">
     </div>
-    <button class="btn btn-sm btn-block" style="background:var(--accent2);color:var(--info);margin-bottom:10px" onclick="copiarTextoCompartilhamento()">📋 Copiar mensagem para o grupo</button>` : `<div style="font-size:.75rem;color:var(--muted);margin-bottom:10px">Este bolão ainda não tem código — link público fica disponível após ter um.</div>`}
+    <button class="btn btn-sm btn-block" style="background:var(--accent2);color:var(--info);margin-bottom:10px" onclick="copiarLinkPublicoBolao()">🔗 Copiar link público</button>` : `<div style="font-size:.75rem;color:var(--muted);margin-bottom:10px">Este bolão ainda não tem código — link público fica disponível após ter um.</div>`}
 
     <button class="btn btn-block" style="background:var(--border);color:var(--muted)" onclick="closeModal('modal-jogos')">Fechar</button>
   `;
@@ -2126,31 +2140,40 @@ async function salvarJogos() {
 // Copia os jogos no formato "10,15,53,55,35,06", (dezenas com 2 algarismos,
 // separadas por vírgula, entre aspas, com uma vírgula extra fora das aspas
 // no fim de cada linha) — um jogo por linha, pra colar em outro sistema.
-async function copiarTextoCompartilhamento() {
-  if (!jgBolao) return;
-  const linkPublico = jgBolao.codigo ? `${location.origin}/jogos_e_resultado/${jgBolao.codigo}` : null;
-  const texto = textoCompartilhamentoBolao(jgBolao, linkPublico);
-  try {
-    await navigator.clipboard.writeText(texto);
-    toast('Mensagem copiada!');
-  } catch (e) {
-    toast('Não foi possível copiar automaticamente. Selecione e copie manualmente.', true);
-  }
+async function copiarLinkPublicoBolao() {
+  if (!jgBolao || !jgBolao.codigo) return;
+  const link = `${location.origin}/jogos_e_resultado/${jgBolao.codigo}`;
+  if (await copiarParaAreaDeTransferencia(link)) { toast('Link copiado!'); return; }
+  window.prompt('Não consegui copiar sozinho. Copie o link abaixo (Ctrl+C):', link);
 }
 
 async function copiarJogos() {
   const lidos = extrairJogosValidos();
   if (!lidos) return;
   const { jogos } = lidos;
-  const texto = jogos
+  const texto = textoJogosParaCopia(jogos);
+  if (await copiarParaAreaDeTransferencia(texto)) { toast(`${jogos.length} jogo(s) copiado(s)!`); return; }
+  window.prompt('Não consegui copiar sozinho. Copie o texto abaixo (Ctrl+C):', texto);
+}
+
+// Formato único de "Copiar jogos" (bolão e conjunto): uma linha por jogo,
+// dezenas com 2 algarismos entre aspas, vírgula no fim.
+function textoJogosParaCopia(jogos) {
+  return jogos
     .map(dezenas => `"${dezenas.map(d => String(d).padStart(2, '0')).join(',')}",`)
     .join('\n');
-  try {
-    await navigator.clipboard.writeText(texto);
-    toast(`${jogos.length} jogo(s) copiado(s)!`);
-  } catch (e) {
-    toast('Não foi possível copiar automaticamente. Selecione e copie manualmente.', true);
-  }
+}
+
+// "Copiar jogos" do formulário de conjunto: mesmo padrão do modal 🎱 Jogos,
+// lendo o campo de jogos do conjunto (dezenas em ordem crescente).
+async function copiarJogosConjunto() {
+  const { jogos, erros } = lerJogosConjunto();
+  if (erros.length) { toast(erros[0], true); return; }
+  if (!jogos.length) { toast('Cole ao menos um jogo válido.', true); return; }
+  const ordenados = jogos.map(d => d.slice().sort((a, b) => a - b));
+  const texto = textoJogosParaCopia(ordenados);
+  if (await copiarParaAreaDeTransferencia(texto)) { toast(`${ordenados.length} jogo(s) copiado(s)!`); return; }
+  window.prompt('Não consegui copiar sozinho. Copie o texto abaixo (Ctrl+C):', texto);
 }
 
 function renderFaixas() {
@@ -3220,9 +3243,13 @@ function urlLinkPessoal(c) {
   return c && c.token_acesso ? `${location.origin}/meus-boloes/${c.token_acesso}` : null;
 }
 
-async function copiarLinkPessoal() {
-  const url = urlLinkPessoal(clienteDoModalEdicao());
-  if (!url) { toast('Este cliente ainda não tem link. Use "Gerar novo link".', true); return; }
+function clientePorTelefone(tel) {
+  return allClientes.find(x => x.telefone === tel);
+}
+
+async function copiarLinkPessoal(telefone) {
+  const url = urlLinkPessoal(clientePorTelefone(telefone));
+  if (!url) { toast('Este cliente ainda não tem link. Gere um em "Editar Cliente".', true); return; }
   if (await copiarParaAreaDeTransferencia(url)) { toast('Link copiado!'); return; }
   // Nenhum método funcionou: mostra o link para copiar à mão.
   window.prompt('Não consegui copiar sozinho. Copie o link abaixo (Ctrl+C):', url);
@@ -3240,7 +3267,7 @@ async function copiarParaAreaDeTransferencia(texto) {
   ta.setAttribute('readonly', '');
   ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0;';
   // Dentro do modal, anexar ao próprio modal evita que o "focus trap" roube o foco.
-  (document.querySelector('#modal-editar-cliente') || document.body).appendChild(ta);
+  ([...document.querySelectorAll('.modal-overlay.open .modal')].pop() || document.body).appendChild(ta);
   ta.focus();
   ta.select();
   ta.setSelectionRange(0, texto.length);
@@ -3250,10 +3277,10 @@ async function copiarParaAreaDeTransferencia(texto) {
   return ok;
 }
 
-function enviarLinkPessoal() {
-  const c = clienteDoModalEdicao();
+function enviarLinkPessoal(telefone) {
+  const c = clientePorTelefone(telefone);
   const url = urlLinkPessoal(c);
-  if (!url) { toast('Este cliente ainda não tem link. Use "Gerar novo link".', true); return; }
+  if (!url) { toast('Este cliente ainda não tem link. Gere um em "Editar Cliente".', true); return; }
   if (!templateLinkPessoal) { toast('O texto da mensagem ainda está carregando. Tente de novo.', true); return; }
   const primeiroNome = (c.apelido || c.nome_completo || '').trim().split(/\s+/)[0];
   const mensagem = aplicarTemplate(templateLinkPessoal, { nome: primeiroNome, link: url });
@@ -3302,6 +3329,8 @@ async function abrirExtrato(telefone, nome) {
   const cliente = allClientes.find(c => c.telefone === telefone) || {};
   const nomeCompleto = cliente.nome_completo || '';
 
+  // O texto do WhatsApp precisa estar pronto antes do clique (ver comentário do link pessoal).
+  carregarTemplateLinkPessoal();
   const { data, error } = await api.get(`/usuarios/${telefone}/extrato`);
   if (error) { toast('Erro ao carregar extrato: ' + error.message, true); closeModal('modal-extrato'); return; }
   const saldo = data.saldo || 0;
@@ -3329,6 +3358,8 @@ async function abrirExtrato(telefone, nome) {
     <div style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap">
       <button class="btn btn-primary btn-sm" onclick="abrirLancamento('${telefone}')">+ Lançamento</button>
       <button class="btn btn-sm" style="background:var(--accent2);color:var(--info)" onclick="abrirSolicitarSaque('${telefone}','${nome}')">Solicitar Saque</button>
+      <button class="btn btn-sm" style="background:var(--accent2);color:var(--info)" onclick="copiarLinkPessoal('${telefone}')">Copiar link</button>
+      <button class="btn btn-sm" style="background:#25D366;color:#fff" onclick="enviarLinkPessoal('${telefone}')">Enviar link no WhatsApp</button>
     </div>
     <div class="divider"></div>
     ${items.length === 0 ? '<div style="color:var(--muted);font-size:.85rem;text-align:center;padding:20px">Nenhum lançamento</div>' :
@@ -3522,14 +3553,90 @@ async function carregarConjuntos() {
   desenharConjuntos();
 }
 
+// Filtros da tela de conjuntos, no mesmo padrão dos menus da tela Bolões
+// (toggleFiltroMenu/fecharFiltroMenus). Usam as iniciais do nome automático:
+// MS, LF... para a loteria; SIM, DES... para a estratégia.
+let filtroConjuntoLoteria = 'todas';
+let filtroConjuntoEstrategia = 'todas';
+
+function casaConjLoteria(c, v) { return v === 'todas' || c.loteria === v; }
+function casaConjEstrategia(c, v) { return v === 'todas' || c.estrategia?.tipo === v; }
+
+function filtrarConjuntosLoteria(v) {
+  fecharFiltroMenus(true);
+  filtroConjuntoLoteria = v;
+  desenharConjuntos();
+}
+
+function filtrarConjuntosEstrategia(v) {
+  fecharFiltroMenus(true);
+  filtroConjuntoEstrategia = v;
+  desenharConjuntos();
+}
+
+function renderFiltrosConjuntos() {
+  const wrapL = document.getElementById('filtro-cjloteria-wrap');
+  const wrapE = document.getElementById('filtro-cjestrategia-wrap');
+  if (!wrapL || !wrapE) return;
+  if (!conjuntosCache.length) { wrapL.style.display = 'none'; wrapE.style.display = 'none'; return; }
+  wrapL.style.display = ''; wrapE.style.display = '';
+
+  const contaL = (v) => conjuntosCache.filter(c => casaConjLoteria(c, v) && casaConjEstrategia(c, filtroConjuntoEstrategia)).length;
+  const contaE = (v) => conjuntosCache.filter(c => casaConjEstrategia(c, v) && casaConjLoteria(c, filtroConjuntoLoteria)).length;
+  const ponto = (cor) => cor ? `<span class="tab-dot" style="background:${cor}" aria-hidden="true"></span>` : '';
+
+  const monta = (prefixo, itens, ativoChave, conta, aoEscolher, rotuloGrupo) => {
+    const btn = document.getElementById(`filtro-${prefixo}-btn`);
+    const pop = document.getElementById(`filtro-${prefixo}-menu`);
+    const ativo = itens.find(it => it.chave === ativoChave) || itens[0];
+    btn.className = 'filtro-trigger' + (ativo.chave !== itens[0].chave ? ' ativo' : '');
+    btn.style.borderColor = '';
+    btn.innerHTML = ponto(ativo.cor)
+      + `<span class="filtro-rotulo">${escapeHtmlAdmin(rotuloGrupo)}: ${escapeHtmlAdmin(ativo.sigla)}</span>`
+      + `<span class="tab-count">${conta(ativo.chave)}</span>`
+      + '<span class="filtro-seta" aria-hidden="true">▾</span>';
+    pop.innerHTML = itens.map(it => `<button type="button" role="menuitemradio" class="filtro-opt"`
+      + ` data-filtro="${escapeHtmlAdmin(it.chave)}" aria-checked="${it.chave === ativo.chave}"`
+      + ` title="${escapeHtmlAdmin(it.nome)}" onclick="${aoEscolher}('${escapeHtmlAdmin(it.chave)}')">`
+      + ponto(it.cor)
+      + `<span class="filtro-rotulo">${escapeHtmlAdmin(it.sigla)}</span>`
+      + `<span class="tab-count">${conta(it.chave)}</span></button>`).join('');
+  };
+
+  const loterias = [...new Set(conjuntosCache.map(c => c.loteria))]
+    .sort((a, b) => Object.keys(LOTERIAS_CORES).indexOf(a) - Object.keys(LOTERIAS_CORES).indexOf(b));
+  monta('cjloteria',
+    [{ chave: 'todas', sigla: 'Todas', nome: 'Todas as loterias', cor: null }]
+      .concat(loterias.map(l => ({ chave: l, sigla: SIGLA_LOTERIA_ADMIN[l] || 'OT', nome: LOTERIA_LABEL[l] || l,
+        cor: (LOTERIAS_CORES[l] || LOTERIAS_CORES['outro']).cor }))),
+    filtroConjuntoLoteria, contaL, 'filtrarConjuntosLoteria', 'Loteria');
+
+  const tipos = Object.keys(TIPO_ABREVIADO_ADMIN).filter(t => conjuntosCache.some(c => c.estrategia?.tipo === t));
+  monta('cjestrategia',
+    [{ chave: 'todas', sigla: 'Todas', nome: 'Todas as estratégias', cor: null }]
+      .concat(tipos.map(t => ({ chave: t, sigla: TIPO_ABREVIADO_ADMIN[t], nome: ESTRATEGIA_LABEL[t] || t, cor: null }))),
+    filtroConjuntoEstrategia, contaE, 'filtrarConjuntosEstrategia', 'Estratégia');
+}
+
 function desenharConjuntos() {
   const alvo = document.getElementById('conjuntos-lista');
+  // Um filtro que já não corresponde a nenhum conjunto (ex.: o último dele foi
+  // arquivado) é descartado, senão a tela ficaria vazia sem explicação.
+  if (filtroConjuntoLoteria !== 'todas' && !conjuntosCache.some(c => c.loteria === filtroConjuntoLoteria)) filtroConjuntoLoteria = 'todas';
+  if (filtroConjuntoEstrategia !== 'todas' && !conjuntosCache.some(c => c.estrategia?.tipo === filtroConjuntoEstrategia)) filtroConjuntoEstrategia = 'todas';
+  renderFiltrosConjuntos();
   if (!conjuntosCache.length) {
     alvo.innerHTML = '<div class="loading">Nenhum conjunto salvo ainda. Crie um ou use "Salvar como conjunto" nos jogos de um bolão.</div>';
     return;
   }
+  const visiveis = conjuntosCache.filter(c =>
+    casaConjLoteria(c, filtroConjuntoLoteria) && casaConjEstrategia(c, filtroConjuntoEstrategia));
+  if (!visiveis.length) {
+    alvo.innerHTML = '<div class="loading">Nenhum conjunto com esses filtros.</div>';
+    return;
+  }
   const porLoteria = {};
-  conjuntosCache.forEach(c => { (porLoteria[c.loteria] ||= []).push(c); });
+  visiveis.forEach(c => { (porLoteria[c.loteria] ||= []).push(c); });
 
   alvo.innerHTML = Object.entries(porLoteria).map(([loteria, lista]) => {
     const cor = LOTERIAS_CORES[loteria] || LOTERIAS_CORES['outro'];
@@ -3640,6 +3747,7 @@ async function abrirFormConjunto(id = null, duplicar = false) {
       <textarea class="form-control" id="cj-jogos" rows="10" oninput="revalidarJogosConjunto()"
         placeholder="03 07 15 22 41&#10;01 02 03 04 05">${escapeHtmlAdmin(jogosTexto)}</textarea>
       <div class="card-sub" id="cj-jogos-status"></div>
+      <button type="button" class="btn btn-sm" style="background:var(--accent2);color:var(--info);margin-top:8px" onclick="copiarJogosConjunto()">Copiar jogos</button>
     </div>
     <button class="btn btn-primary btn-block" onclick="salvarConjunto()">Salvar conjunto</button>
     <div style="height:10px"></div>
